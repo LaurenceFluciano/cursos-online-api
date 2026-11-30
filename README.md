@@ -52,6 +52,7 @@ Do ponto de vista do estudante, oferece a possibilidade de estudar mesmo morando
 | RN-05 | Exclusão de enturmação: uma enturmação somente poderá ser excluída antes do início das aulas, desde que o aluno permaneça na situação de enturmado. | `EnturmacaoService.remover` | `DELETE /turmas/{idTurma}/alunos/{idEnturmacao}` |
 | RN-06 | Planejamento acadêmico da turma: somente o professor responsável pela turma poderá elaborar, atualizar ou excluir seu planejamento acadêmico, desde que a turma esteja no período de planejamento ou com as aulas em andamento. | `PlanejamentoService` | `POST`, `PATCH`, `DELETE /turmas/{idTurma}/planejamento` |
 | RN-07 | Compatibilidade entre duração e carga horária do curso: a carga horária total de um curso não poderá ultrapassar a quantidade de horas correspondente à sua duração. | `CursoService` (implementação a confirmar) | `POST /cursos`, `PATCH /cursos/{id}` |
+| RN-08 | Limite de vagas da turma: uma turma somente poderá receber novos alunos enquanto houver vagas disponíveis. A quantidade de alunos que ocupam vagas não poderá ultrapassar a capacidade estabelecida para a turma. | `EnturmacaoService` | `POST /turmas/{idTurma}/alunos` |
 
 **Detalhamento da RN-04:**
 

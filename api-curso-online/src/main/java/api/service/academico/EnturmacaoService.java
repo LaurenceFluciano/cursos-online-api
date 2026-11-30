@@ -17,6 +17,8 @@ import api.repository.academico.MatriculaRepository;
 import api.repository.academico.TurmaRepository;
 import api.service.RegraDeNegocioException;
 
+import java.util.List;
+
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -70,9 +72,14 @@ public class EnturmacaoService {
                 EnturmacaoRequest request
         ) {
 
-                Turma turma = buscarTurma(idTurma);
+                Turma turma = turmaRepository.buscarParaAlteracao(idTurma)
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Turma não encontrada."
+                        ));
 
                 exigirPeriodoDeEnturmacao(turma);
+                exigirVagaDisponivel(turma);
 
                 Matricula matricula = matriculaRepository
                         .findById(request.matriculaId())
@@ -89,8 +96,8 @@ public class EnturmacaoService {
 
                 return EnturmacaoMapper.toResponse(
                         repository.save(enturmacao)
-                );
-        }
+        );
+}
 
         @Transactional
         public EnturmacaoResponse iniciar(
@@ -371,5 +378,23 @@ public class EnturmacaoService {
                                 + "em andamento."
                         );
                 }
+        }
+
+        private void exigirVagaDisponivel(Turma turma) {
+
+                long vagasOcupadas = repository.countByTurmaIdAndStatusIn(
+                        turma.getId(),
+                        List.of(
+                                EnumStatusEnturmacao.ENTURMADO,
+                                EnumStatusEnturmacao.CURSANDO,
+                                EnumStatusEnturmacao.AFASTADO
+                        )
+                );
+
+                if (vagasOcupadas >= turma.getVagas()) {
+                        throw new RegraDeNegocioException(
+                                "A turma não possui vagas disponíveis."
+                        );
                 }
+        }
 }
