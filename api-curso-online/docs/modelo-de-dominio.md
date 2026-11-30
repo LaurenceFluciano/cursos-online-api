@@ -2,230 +2,404 @@
 
 ## Entidades
 
-Uma tabela por entidade. A coluna **Regra** é o que vira `NOT NULL`, `UNIQUE` ou validação no DTO.
+Uma tabela por entidade (e uma para a coleção de papéis). A coluna **Regra** distingue o mapeamento persistente, as validações do DTO e as regras do service. Os enums persistidos são representados como texto.
 
-### Pessoa
+### Usuario
 
-| Atributo    | Tipo Java | Coluna      | Obrigatório | Regra                           |
-|-------------|-----------|-------------|-------------|---------------------------------|
-| `id`        | `Long`    | `id`        | sim         | Gerado pelo banco               |
-| `cpf`       | `String`  | `cpf`       | sim         | CPF único e válido da pessoa    |
-| `email`     | `String`  | `email`     | sim         | Único, até 255 caracteres       |
-| `nome`      | `String`  | `nome`      | sim         | Até 255 caracteres              |
+Tabela: `usuario`.
+
+Identidade institucional. Aluno, professor, coordenador e administrador são papéis do mesmo usuário, não entidades independentes.
+
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+| --- | --- | --- | --- | --- |
+| `id` | `Long` | `id` | sim | PK, gerado pelo banco |
+| `nome` | `String` | `nome` | sim | Nome do usuário |
+| `email` | `String` | `email` | sim | Único |
+| `papeis` | `Set<Papel>` | `usuario_papel` | não | Coleção de papéis, pode estar vazia |
+
+Papéis: `ALUNO`, `PROFESSOR`, `COORDENADOR`, `ADMIN`.
+
+### Usuario.papeis
+
+Tabela: `usuario_papel`.
+
+Tabela de coleção de valores (`@ElementCollection`), sem entidade Java independente.
+
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+| --- | --- | --- | --- | --- |
+| `usuario` | `Long` | `usuario_id` | sim | FK para usuario, parte da PK composta |
+| `papel` | `Papel` | `papel` | sim | Enum textual, parte da PK composta |
 
 
-### Aluno
 
-Um estudante pode ter várias matrículas ao longo do tempo, mas só uma delas ocupando vaga (`MATRICULADO` ou `ATIVO`) por vez.
+### UsuarioCredencial
 
-| Atributo    | Tipo Java | Coluna      | Obrigatório | Regra                                    |
-|-------------|-----------|-------------|-------------|------------------------------------------|
-| `id`        | `Long`    | `id`        | sim         | Gerado pelo banco                        |
-| `pessoa`    | `Pessoa`  | `id_pessoa` | sim         | FK para pessoa                           |
-| `matricula` | `String`  | `matricula` | sim         | Única, gerada no cadastro (ano + dígito do período + id da pessoa + 4 dígitos aleatórios), máximo 64 caracteres |
+Tabela: `usuario_credencial`.
+
+Credencial de acesso com chave primária compartilhada com o usuário.
+
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+| --- | --- | --- | --- | --- |
+| `id` | `Long` | `usuario_id` | sim | PK e FK para usuario, via @MapsId |
+| `usuario` | `Usuario` | `usuario_id` | sim | Relacionamento 1:1 |
+| `senhaHash` | `String` | `senha_hash` | sim | Hash da senha, nunca exposto na API |
+| `tentativasFalhas` | `Integer` | `tentativas_falhas` | sim | Inicialmente 0 |
+| `bloqueadoAte` | `Instant` | `bloqueado_ate` | não | Instante até o qual o acesso está bloqueado |
 
 
-### Professor
 
-Professor de uma ou mais turmas
+### RegistroPendente
 
-| Atributo    | Tipo Java | Coluna      | Obrigatório | Regra                           |
-|-------------|-----------|-------------|-------------|---------------------------------|
-| `id`        | `Long`    | `id`        | sim         | Gerado pelo banco               |
-| `pessoa`    | `Pessoa`  | `id_pessoa` | sim         | FK para pessoa                  |
+Tabela: `registro_pendente`.
 
+Solicitação de criação/ativação de conta, antes da confirmação do e-mail.
+
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+| --- | --- | --- | --- | --- |
+| `id` | `Long` | `usuario_id` | sim | PK e FK para usuario, via @MapsId |
+| `usuario` | `Usuario` | `usuario_id` | sim | Relacionamento 1:1 |
+| `senhaHash` | `String` | `senha_hash` | sim | Hash da senha da solicitação |
+| `codigoHash` | `String` | `codigo_hash` | sim | Hash do código de verificação |
+| `expiraEm` | `Instant` | `expira_em` | sim | Expiração da solicitação |
+| `tentativas` | `Integer` | `tentativas` | sim | Inicialmente 0 |
+
+O enum `TipoOperacao` contém `CRIACAO_CONTA` e `RECUPERACAO_SENHA`, mas não está mapeado na entidade enviada. A generalização para operações pendentes não é representada como existente.
 
 ### Curso
 
-Um curso específico, pertence a uma instituição. Ele age como um catálogo.
+Tabela: `curso`.
 
-| Atributo           | Tipo Java         | Coluna            | Obrigatório | Regra                                         |
-|--------------------|-------------------|-------------------|-------------|-----------------------------------------------|
-| `id`               | `Long`            | `id`              | sim         | Gerado pelo banco                             |
-| `titulo`           | `String`          | `titulo`          | sim         | Máximo 128 e no minimo 2 caracteres           |
-| `subtitulo`        | `String`          | `subtitulo`       | não         | Máximo 255 e no minimo 2 caracteres           |
-| `resumo`           | `String`          | `resumo`          | não         | Máximo 1024 e no minimo 16 caracteres         |
-| `slug`             | `String`          | `slug`            | sim         | Deve ser caracteres alfanuméricos e '-' como caracter especial apenas, deve ser único e tem no máximo 128 caracteres e no mínimo 2 caracteres      | 
-| `status`           | `Curso.enumStatusCurso` | `status`    | sim         | Enum aninhado em `Curso`, gravado como texto. Pode ser RASCUNHO, PUBLICADO e ARQUIVADO                          | 
+Curso do catálogo institucional, criado em planejamento e publicado mediante as regras acadêmicas.
 
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+| --- | --- | --- | --- | --- |
+| `id` | `Long` | `id` | sim | PK, gerado pelo banco |
+| `nome` | `String` | `nome` | sim | Não vazio no DTO |
+| `descricao` | `String` | `descricao` | não | TEXT |
+| `grau` | `String` | `grau` | sim | Não vazio no DTO |
+| `duracao` | `Integer` | `duracao` | sim | Positiva no DTO |
+| `cargaHoraria` | `Integer` | `carga_horaria` | sim | Positiva no DTO |
+| `dono` | `Usuario` | `dono_id` | sim | FK para usuario |
+| `status` | `StatusCurso` | `status` | sim | Inicialmente EM_PLANEJAMENTO |
 
-## Módulo de um curso
+**RN-02:** a publicação exige que a soma das cargas horárias da grade seja igual à carga horária do curso. Divergências são permitidas durante o planejamento.
 
-Cada curso tem um módulo ou disciplina que será lecionadas no curso.
+**RN-07 (pendente de confirmação da implementação):** a carga horária não pode exceder a duração convertida em horas. A entidade enviada ainda não possui a unidade de duração; portanto, ela não aparece como coluna existente.
 
-| Atributo           | Tipo Java         | Coluna            | Obrigatório | Regra                                         |
-|--------------------|-------------------|-------------------|-------------|-----------------------------------------------|
-| `id`               | `Long`            | `id`              | sim         | Gerado pelo banco                             |
-| `curso`            | `Curso`           | `id_curso`        | sim         | FK para `curso`                               |
-| `nome`             | `String`          | `nome`            | sim         | Máximo 128 e no minimo 2 caracteres           |
-| `descricao`        | `String`          | `descricao`       | não         | Máximo 1024 e no minimo 16 caracteres         |
-| `cargaHoraria`     | `Int`             | `carga_horaria`   | sim         | Deve ser maior que zero                       |
-| `ordem`            | `Int`             | `ordem`           | sim         | Deve ser maior que zero e é unico com curso (`uq_modulo_curso_ordem`) |
+### Disciplina
 
+Tabela: `disciplina`.
 
-## Matéria de um módulo
+Disciplina reutilizável em diferentes cursos e turmas.
 
-Cada módulo tem matérias obrigatórios que seram ensinadas.
-
-| Atributo           | Tipo Java         | Coluna            | Obrigatório | Regra                                         |
-|--------------------|-------------------|-------------------|-------------|-----------------------------------------------|
-| `id`               | `Long`            | `id`              | sim         | Gerado pelo banco                             |
-| `modulo`           | `Modulo`          | `id_modulo`       | sim         | FK para `modulo`                              |
-| `nome`             | `String`          | `nome`            | sim         | Máximo 128 e no minimo 2 caracteres e unica com modulo (`uq_materia_modulo_nome`) |
-
-## Turma
-
-A turma representa efetivamente o acontecimento de um módulo em um período letivo. Ela tem alunos e professor. Para matricular, o aluno escolhe o curso e a API encontra a turma aberta dos módulos desse curso.
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+| --- | --- | --- | --- | --- |
+| `id` | `Long` | `id` | sim | PK, gerado pelo banco |
+| `nome` | `String` | `nome` | sim | Não vazio no DTO |
+| `dono` | `Usuario` | `dono_id` | sim | FK para usuario |
 
 
-| Atributo           | Tipo Java         | Coluna            | Obrigatório | Regra                                            |
-|--------------------|-------------------|-------------------|-------------|-----------------------------------------------|
-| `id`               | `Long`            | `id`              | sim         | Gerado pelo banco                                |
-| `modulo`           | `Modulo`          | `id_modulo`       | sim         | FK para `modulo`                                 |
-| `professor`        | `Professor`       | `id_professor`    | sim         | FK para `professor`                              |
-| `periodoLetivo`    | `String`          | `periodo_letivo`  | sim         | Gerado automaticamente dentro do padrao `YYYY/p`, até 10 caracteres. `p` = (mês de início - 1) / meses do período + 1 |
-| `tipoPeriodo`      | `EnumTipoPeriodoTurma` | `tipo_periodo`    | sim         | Pode ser BIMESTRE (2 meses), TRIMESTRE (3), QUADRIMESTRE (4) e SEMESTRE (6) |
-| `turno`            | `EnumTurnoTurma`  | `turno`           | sim         | Pode ser MATUTINO, VESPERTINO, NOTURNO e INTEGRAL |
-| `vagas`            | `Integer`         | `vagas`           | sim         | Deve ser maior que zero                          |
-| `dataInicio`       | `LocalDate`       | `data_inicio`     | não         | Tem que ser >= hoje (no cadastro e na atualização). Turma sem data de início não é considerada aberta |
-| `dataFim`          | `LocalDate`       | `data_fim`        | não         | Exige `dataInicio`, deve ser posterior a ela e no máximo `dataInicio` + duração do período |
+
+### GradeCurso
+
+Tabela: `grade_curso`.
+
+Componente curricular que vincula disciplina e curso, com fase e carga horária próprias.
+
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+| --- | --- | --- | --- | --- |
+| `id` | `Long` | `id` | sim | PK, gerado pelo banco |
+| `curso` | `Curso` | `curso_id` | sim | FK para curso |
+| `disciplina` | `Disciplina` | `disciplina_id` | sim | FK para disciplina; RN-01 por curso |
+| `fase` | `Integer` | `fase` | sim | Positiva no DTO |
+| `cargaHoraria` | `Integer` | `carga_horaria` | sim | Positiva no DTO |
+
+**RN-01:** uma disciplina não pode integrar mais de uma vez a grade do mesmo curso, independentemente da fase e da publicação. A entidade enviada não declara `@UniqueConstraint` para esse par; a existência da constraint SQL precisa ser conferida na migration correspondente.
+
+### CursoPermissao
+
+Tabela: `curso_permissao`.
+
+Permissão específica concedida a um coordenador sobre um curso.
+
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+| --- | --- | --- | --- | --- |
+| `id` | `Long` | `id` | sim | PK, gerado pelo banco |
+| `curso` | `Curso` | `curso_id` | sim | FK para curso |
+| `usuario` | `Usuario` | `usuario_id` | sim | FK para usuario beneficiário |
+| `permissao` | `TipoPermissaoCurso` | `permissao` | sim | Enum textual |
+| `concedidoEm` | `Instant` | `concedido_em` | sim | Instante da concessão |
+| `concedidoPor` | `Usuario` | `concedido_por_id` | sim | FK para usuario concedente |
+
+Unicidade composta (`curso_id`, `usuario_id`, `permissao`) declarada em JPA. Permissões: `VISUALIZAR`, `EDITAR_CURSO`, `EDITAR_GRADE`, `PUBLICAR`, `REMOVER`.
+
+### Turma
+
+Tabela: `turma`.
+
+Oferta de uma disciplina em um período letivo. O professor pode ser vinculado depois da criação.
+
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+| --- | --- | --- | --- | --- |
+| `id` | `Long` | `id` | sim | PK, gerado pelo banco |
+| `dono` | `Usuario` | `dono_id` | sim | FK para usuario |
+| `nome` | `String` | `nome` | sim | Até 255 caracteres no DTO |
+| `disciplina` | `Disciplina` | `disciplina_id` | sim | FK para disciplina |
+| `professor` | `Usuario` | `professor_id` | não | FK para usuario |
+| `modalidade` | `Modalidade` | `modalidade` | sim | EAD ou REMOTO |
+| `periodoLetivo` | `String` | `periodo_letivo` | sim | Informado na requisição |
+| `tipoPeriodo` | `EnumTipoPeriodoTurma` | `tipo_periodo` | sim | Enum textual |
+| `turno` | `EnumTurnoTurma` | `turno` | não | Enum textual |
+| `dataInicio` | `LocalDate` | `data_inicio` | sim | Início do período administrativo |
+| `dataInicioAulas` | `LocalDate` | `data_inicio_aulas` | sim | Início das aulas |
+| `dataFimAulas` | `LocalDate` | `data_fim_aulas` | sim | Último dia das aulas |
+| `dataFim` | `LocalDate` | `data_fim` | sim | Último dia da finalização |
+| `cargaHoraria` | `Integer` | `carga_horaria` | sim | Positiva no DTO |
+| `vagas` | `Integer` | `vagas` | sim | Positiva no DTO |
+| `status` | `EnumStatusTurma` | `—` | — | Calculado por getStatus(), @Transient |
+
+Modalidades: `EAD`, `REMOTO`. Turnos: `MATUTINO`, `VESPERTINO`, `NOTURNO`, `INTEGRAL`.
+
+| Tipo de período | Meses | Dias letivos mínimos no enum |
+|---|---|---|
+| BIMESTRE | 2 | 34 |
+| TRIMESTRE | 3 | 50 |
+| QUADRIMESTRE | 4 | 67 |
+| SEMESTRE | 6 | 100 |
+| ANUAL | 12 | 200 |
+
+Esses valores estão definidos no enum; sua aplicação como validação não foi comprovada.
+
+O status é calculado pela data atual (`LocalDate.now()`), na seguinte ordem:
+
+| Status | Condição |
+|---|---|
+| AGENDADA | Hoje anterior a `dataInicio` |
+| PLANEJAMENTO | Hoje anterior a `dataInicioAulas`, após o início da turma |
+| EM_ANDAMENTO | Até `dataFimAulas`, inclusive, após o início das aulas |
+| FINALIZACAO | Depois de `dataFimAulas` e até `dataFim`, inclusive |
+| ENCERRADA | Depois de `dataFim` |
 
 
-## Matricula Aluno Turma
+### Matricula
 
-Tabela de relacionamento de Aluno <-> Turma
+Tabela: `matricula`.
 
-| Atributo   | Tipo Java | Coluna     | Obrigatório | Regra              |
-|------------|-----------|------------|-------------|--------------------|
-| `id`       | `Long`    | `id`       | sim         | Gerado pelo banco  |
-| `aluno`    | `Aluno`   | `id_aluno` | sim         | FK para `aluno`    |
-| `turma`    | `Turma`   | `id_turma` | sim         | FK para `turma`    |
-| `dataMatricula` | `LocalDate` | `data_matricula` | sim         | Gerada automaticamente (data de hoje)     |
-| `status`    | `EnumStatusMatricula` | `status`       | sim         | Gravado como texto (até 20 caracteres). Pode ser `ATIVO`, `MATRICULADO`, `AFASTADO`, `TRANCADO` e `CONCLUIDO`. `MATRICULADO` e `ATIVO` ocupam vaga; nasce como `MATRICULADO`; `CONCLUIDO` não muda mais |
+Vínculo acadêmico entre um usuário aluno e um curso. Não implica enturmação automática.
+
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+| --- | --- | --- | --- | --- |
+| `id` | `Long` | `id` | sim | PK, gerado pelo banco |
+| `numero` | `String` | `numero` | sim | Único, informado na requisição |
+| `aluno` | `Usuario` | `aluno_id` | sim | FK para usuario |
+| `curso` | `Curso` | `curso_id` | sim | FK para curso |
+| `dataMatricula` | `LocalDate` | `data_matricula` | sim | Informada na requisição |
 
 
+
+### Enturmacao
+
+Tabela: `enturmacao`.
+
+Vínculo de uma matrícula com uma turma, com situação acadêmica própria.
+
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+| --- | --- | --- | --- | --- |
+| `id` | `Long` | `id` | sim | PK, gerado pelo banco |
+| `matricula` | `Matricula` | `matricula_id` | sim | FK para matricula |
+| `turma` | `Turma` | `turma_id` | sim | FK para turma |
+| `dataEnturmacao` | `LocalDate` | `data_enturmacao` | sim | Informada na requisição |
+| `status` | `EnumStatusEnturmacao` | `status` | sim | Inicialmente ENTURMADO |
+
+Unicidade composta (`matricula_id`, `turma_id`) declarada em JPA. A RN-03 permite novas enturmações em turmas agendadas ou com aulas em andamento. A RN-04 limita as transições de situação acadêmica; a RN-05 restringe a exclusão física a alunos ainda enturmados, antes das aulas.
+
+| Operação | Origem | Destino | Período da turma |
+|---|---|---|---|
+| Iniciar | ENTURMADO | CURSANDO | EM_ANDAMENTO |
+| Aprovar | CURSANDO | APROVADO | EM_ANDAMENTO ou FINALIZACAO |
+| Reprovar | CURSANDO | REPROVADO | EM_ANDAMENTO ou FINALIZACAO |
+| Afastar | CURSANDO | AFASTADO | EM_ANDAMENTO |
+| Retornar | AFASTADO | CURSANDO | EM_ANDAMENTO |
+| Cancelar | ENTURMADO, CURSANDO ou AFASTADO | CANCELADO | AGENDADA, PLANEJAMENTO ou EM_ANDAMENTO |
+
+Os métodos da entidade atribuem os estados; as restrições são responsabilidade do service.
+
+### Planejamento
+
+Tabela: `planejamento`.
+
+Planejamento acadêmico de uma turma, elaborado pelo professor responsável.
+
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+| --- | --- | --- | --- | --- |
+| `id` | `Long` | `id` | sim | PK, gerado pelo banco |
+| `turma` | `Turma` | `turma_id` | sim | FK única para turma |
+| `objetivos` | `String` | `objetivos` | não | TEXT |
+| `metodologia` | `String` | `metodologia` | não | TEXT |
+| `conteudoProgramatico` | `String` | `conteudo_programatico` | não | TEXT |
+| `criteriosAvaliacao` | `String` | `criterios_avaliacao` | não | TEXT |
+
+**RN-06:** somente o professor responsável pode elaborar ou atualizar o planejamento durante o período de planejamento ou com aulas em andamento. Não existe mais endpoint de exclusão do planejamento. A consulta é permitida ao administrador e ao professor responsável.
 
 ## Relacionamentos
 
 | De (Origem) | Para (Destino) | Tipo de Relacionamento | No Banco de Dados (FK / Constraints) | No Código Java (JPA Annotation) |
-| :--- | :--- | :--- | :--- | :--- |
-| **MatriculaAlunoTurma** | Aluno | Muitos para Um (`M:1`) | `matricula_aluno_turma.id_aluno` referência `aluno(id)` | `@ManyToOne` em `MatriculaAlunoTurma` |
-| **MatriculaAlunoTurma** | Turma | Muitos para Um (`M:1`) | `matricula_aluno_turma.id_turma` referência `turma(id)` | `@ManyToOne` em `MatriculaAlunoTurma` |
-| **Aluno** | Pessoa | Um para Um (`1:1`) | `aluno.id_pessoa` referência `pessoa(id)` | `@OneToOne` em `Aluno` |
-| **Professor** | Pessoa | Um para Um (`1:1`) | `professor.id_pessoa` referência `pessoa(id)` | `@OneToOne` em `Professor` |
-| **Modulo** | Curso | Muitos para Um (`M:1`) | `modulo.id_curso` referencia `curso(id)` | `@ManyToOne` em `Modulo` |
-| **Materia** | Modulo | Muitos para Um (`M:1`) | `materia.id_modulo` referencia `modulo(id)` | `@ManyToOne` em `Materia` |
-| **Turma** | Modulo | Muitos para Um (`M:1`) | `turma.id_modulo` referência `modulo(id)` | `@ManyToOne` em `Turma` |
-| **Turma** | Professor | Muitos para Um (`M:1`) | `turma.id_professor` referência `professor(id)` | `@ManyToOne` em `Turma` |
-
+| --- | --- | --- | --- | --- |
+| Usuario.papeis | Usuario | N:1 | `usuario_papel.usuario_id` referencia `usuario(id)` | @ElementCollection / @CollectionTable em Usuario |
+| UsuarioCredencial | Usuario | 1:1 | `usuario_credencial.usuario_id` referencia `usuario(id)` | @OneToOne / @MapsId |
+| RegistroPendente | Usuario | 1:1 | `registro_pendente.usuario_id` referencia `usuario(id)` | @OneToOne / @MapsId |
+| Curso | Usuario | N:1 | `curso.dono_id` referencia `usuario(id)` | @ManyToOne |
+| Disciplina | Usuario | N:1 | `disciplina.dono_id` referencia `usuario(id)` | @ManyToOne |
+| GradeCurso | Curso | N:1 | `grade_curso.curso_id` referencia `curso(id)` | @ManyToOne |
+| GradeCurso | Disciplina | N:1 | `grade_curso.disciplina_id` referencia `disciplina(id)` | @ManyToOne |
+| CursoPermissao | Curso | N:1 | `curso_permissao.curso_id` referencia `curso(id)` | @ManyToOne |
+| CursoPermissao | Usuario | N:1 | `curso_permissao.usuario_id` referencia `usuario(id)` | @ManyToOne |
+| CursoPermissao | Usuario | N:1 | `curso_permissao.concedido_por_id` referencia `usuario(id)` | @ManyToOne |
+| Turma | Usuario | N:1 | `turma.dono_id` referencia `usuario(id)` | @ManyToOne |
+| Turma | Disciplina | N:1 | `turma.disciplina_id` referencia `disciplina(id)` | @ManyToOne |
+| Turma | Usuario | N:0..1 | `turma.professor_id` referencia `usuario(id)` | @ManyToOne |
+| Matricula | Usuario | N:1 | `matricula.aluno_id` referencia `usuario(id)` | @ManyToOne |
+| Matricula | Curso | N:1 | `matricula.curso_id` referencia `curso(id)` | @ManyToOne |
+| Enturmacao | Matricula | N:1 | `enturmacao.matricula_id` referencia `matricula(id)` | @ManyToOne |
+| Enturmacao | Turma | N:1 | `enturmacao.turma_id` referencia `turma(id)` | @ManyToOne |
+| Planejamento | Turma | 1:1 | `planejamento.turma_id` referencia `turma(id)` | @OneToOne |
 
 ## Diagrama ER
 
 ```mermaid
 erDiagram
-    pessoa {
+    usuario {
         BIGINT id PK
-        VARCHAR cpf UK
-        VARCHAR email UK
         VARCHAR nome
+        VARCHAR email UK
     }
-
-    aluno {
-        BIGINT id PK
-        BIGINT id_pessoa FK
-        VARCHAR matricula UK
+    usuario_papel {
+        BIGINT usuario_id PK, FK
+        VARCHAR papel PK
     }
-
-    professor {
-        BIGINT id PK
-        BIGINT id_pessoa FK
+    usuario_credencial {
+        BIGINT usuario_id PK, FK
+        VARCHAR senha_hash
+        INTEGER tentativas_falhas
+        TIMESTAMPTZ bloqueado_ate
     }
-
+    registro_pendente {
+        BIGINT usuario_id PK, FK
+        VARCHAR senha_hash
+        VARCHAR codigo_hash
+        TIMESTAMPTZ expira_em
+        INTEGER tentativas
+    }
     curso {
         BIGINT id PK
-        VARCHAR titulo
-        VARCHAR subtitulo
-        VARCHAR resumo
-        VARCHAR slug UK
+        VARCHAR nome
+        TEXT descricao
+        VARCHAR grau
+        INTEGER duracao
+        INTEGER carga_horaria
+        BIGINT dono_id FK
         VARCHAR status
     }
-
-    modulo {
+    disciplina {
         BIGINT id PK
-        BIGINT id_curso FK
         VARCHAR nome
-        VARCHAR descricao
+        BIGINT dono_id FK
+    }
+    grade_curso {
+        BIGINT id PK
+        BIGINT curso_id FK
+        BIGINT disciplina_id FK
+        INTEGER fase
         INTEGER carga_horaria
-        INTEGER ordem
     }
-
-    materia {
+    curso_permissao {
         BIGINT id PK
-        BIGINT id_modulo FK
-        VARCHAR nome
+        BIGINT curso_id FK
+        BIGINT usuario_id FK
+        VARCHAR permissao
+        TIMESTAMPTZ concedido_em
+        BIGINT concedido_por_id FK
     }
-
     turma {
         BIGINT id PK
-        BIGINT id_modulo FK
-        BIGINT id_professor FK
+        BIGINT dono_id FK
+        VARCHAR nome
+        BIGINT disciplina_id FK
+        BIGINT professor_id FK
+        VARCHAR modalidade
         VARCHAR periodo_letivo
         VARCHAR tipo_periodo
         VARCHAR turno
-        INTEGER vagas
         DATE data_inicio
+        DATE data_inicio_aulas
+        DATE data_fim_aulas
         DATE data_fim
+        INTEGER carga_horaria
+        INTEGER vagas
     }
-
-    matricula_aluno_turma {
+    matricula {
         BIGINT id PK
-        BIGINT id_aluno FK
-        BIGINT id_turma FK
+        VARCHAR numero UK
+        BIGINT aluno_id FK
+        BIGINT curso_id FK
         DATE data_matricula
+    }
+    enturmacao {
+        BIGINT id PK
+        BIGINT matricula_id FK
+        BIGINT turma_id FK
+        DATE data_enturmacao
         VARCHAR status
     }
-
-    pessoa ||--|| aluno : "torna-se"
-    pessoa ||--|| professor : "torna-se"
-    curso ||--o{ modulo : "contem"
-    modulo ||--o{ materia : "possui"
-    modulo ||--o{ turma : "oferta"
-    professor ||--o{ turma : "rege"
-    aluno ||--o{ matricula_aluno_turma : "realiza"
-    turma ||--o{ matricula_aluno_turma : "recebe"
-
+    planejamento {
+        BIGINT id PK
+        BIGINT turma_id FK, UK
+        TEXT objetivos
+        TEXT metodologia
+        TEXT conteudo_programatico
+        TEXT criterios_avaliacao
+    }
+    usuario ||--o{ usuario_papel : "usuario_id"
+    usuario ||--o| usuario_credencial : "usuario_id"
+    usuario ||--o| registro_pendente : "usuario_id"
+    usuario ||--o{ curso : "dono_id"
+    usuario ||--o{ disciplina : "dono_id"
+    curso ||--o{ grade_curso : "curso_id"
+    disciplina ||--o{ grade_curso : "disciplina_id"
+    curso ||--o{ curso_permissao : "curso_id"
+    usuario ||--o{ curso_permissao : "usuario_id"
+    usuario ||--o{ curso_permissao : "concedido_por_id"
+    usuario ||--o{ turma : "dono_id"
+    disciplina ||--o{ turma : "disciplina_id"
+    usuario o|--o{ turma : "professor_id"
+    usuario ||--o{ matricula : "aluno_id"
+    curso ||--o{ matricula : "curso_id"
+    matricula ||--o{ enturmacao : "matricula_id"
+    turma ||--o{ enturmacao : "turma_id"
+    turma ||--o| planejamento : "turma_id"
 ```
 
-Como ler: 
+Como ler:
 
-- `||--o{` é "um para muitos". Um curso contem zero ou vários módulos, e cada módulo é de exatamente um curso.
-- `||--||` é "um para um". Uma pessoa torna-se um aluno (ou professor), e cada aluno (ou professor) pertence a exatamente uma pessoa.
+- `||--o{`: um para zero ou muitos.
+- `||--o|`: um para zero ou um.
+- `o|--o{`: vínculo opcional de um lado, múltiplos registros do outro.
+- PK composta de `usuario_papel`: (`usuario_id`, `papel`). As unicidades compostas de `enturmacao` e `curso_permissao` são descritas nas tabelas acima.
 
-
-> Observações Importantes: Aluno e professor tem uma chave PK incremental e não é UK com pessoa, uma vez que em caso de troca de matricula de um aluno é possível manter o histórico de uma turma passada cuja sua matricula era diferente da atual. A regra de "uma pessoa só pode ser um aluno (ou um professor)" é garantida pelo Service no cadastro.
-
-Prova-se tal ponto com esses casos:
-
-- **Transferência Interna**
-- **Alteração na Grade Curricular**
-- **Trancamento ou Suspensão**
-- **Cancelamento**
-
+> Observação: a matrícula vincula o aluno ao curso; a enturmação vincula essa matrícula à turma. Cancelar uma enturmação preserva seu registro e não cancela a matrícula. A disciplina não pertence exclusivamente a um curso.
 
 ## Migrations
 
-Todas existem em `src/main/resources/db/migration`, uma tabela por arquivo. A ordem importa: a tabela referenciada nasce antes da que referencia.
+As migrations ficam em `src/main/resources/db/migration`. A tabela referenciada deve existir antes da que a referencia. A V001 foi disponibilizada anteriormente; as demais referências abaixo seguem o histórico de implementação e precisam ser conferidas com os arquivos SQL atuais.
 
-| Versão | Arquivo                     | O que cria                                                                |
-|----|-----------------------------|-------------------------------------------------------------------------------|
-| V1 | `V1__criar_pessoa.sql`                  | Tabela `pessoa`                                                   |
-| V2 | `V2__criar_aluno.sql`                   | Tabela `aluno`, com uma chave estrangeira                         |
-| V3 | `V3__criar_professor.sql`               | Tabela `professor`, com uma chave estrangeiras                    |
-| V4 | `V4__criar_curso.sql`                   | Tabela `curso`                                                    |
-| V5 | `V5__criar_modulo.sql`                  | Tabela `modulo`, com um chave estrangeira                         |
-| V6 | `V6__criar_materia.sql`                 | Tabela `materia`, com as uma chave estrangeira                    |
-| V7 | `V7__criar_turma.sql`                   | Tabela `turma`, com as duas chaves estrangeiras                   |
-| V8 | `V8__criar_matricula_aluno_turma.sql`   | Tabela `matricula_aluno_turma`, com as duas chaves estrangeiras   |
-| V9 | `V9__garantir_slug_unico_curso.sql` | Restrição de slug único em `curso` |
-| V10 | `V10__garantir_ordem_unica_modulo_por_curso.sql` | Restrição de ordem única por curso em `modulo` |
-| V11 | `V11__garantir_nome_unico_materia_por_modulo.sql` | Restrição de nome único por módulo em `materia` |
+| Versão | Arquivo | O que cria ou altera |
+| --- | --- | --- |
+| V001 | `V001__identidade_acesso.sql` | usuario, usuario_papel, usuario_credencial, registro_pendente e administrador inicial |
+| V002 | `V002__criar_dominio_academico.sql` (histórico) | curso, disciplina, grade_curso, matricula, turma, enturmacao, planejamento |
+| V003 | Nome a confirmar | Status do curso, dono da disciplina e curso_permissao |
+| V004 | Nome a confirmar | Professor opcional em turma |
+| V005 | Nome a confirmar | Status da enturmação |
+| A confirmar | Migration de credenciais | tentativas_falhas e bloqueado_ate |
+| A confirmar | Migration da RN-01 | Unicidade de curso_id e disciplina_id, se aplicada |
+
+A RN-07 requer alteração futura da estrutura caso ainda não tenha sido implementada. O enum `TipoOperacao` isolado não confirma uma migration de recuperação de senha.
