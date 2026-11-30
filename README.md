@@ -51,7 +51,7 @@ Do ponto de vista do estudante, oferece a possibilidade de estudar mesmo morando
 | RN-04 | Situação acadêmica do aluno na turma: a alteração da situação acadêmica do aluno deverá respeitar sua situação atual e o período de execução da turma, conforme as condições detalhadas abaixo. | `EnturmacaoService` | `POST /turmas/{idTurma}/alunos/{idEnturmacao}/{acao}` (seis operações específicas) |
 | RN-05 | Exclusão de enturmação: uma enturmação somente poderá ser excluída antes do início das aulas, desde que o aluno permaneça na situação de enturmado. | `EnturmacaoService.remover` | `DELETE /turmas/{idTurma}/alunos/{idEnturmacao}` |
 | RN-06 | Planejamento acadêmico da turma: somente o professor responsável pela turma poderá elaborar, atualizar ou excluir seu planejamento acadêmico, desde que a turma esteja no período de planejamento ou com as aulas em andamento. | `PlanejamentoService` | `POST`, `PATCH`, `DELETE /turmas/{idTurma}/planejamento` |
-| RN-07 | Compatibilidade entre duração e carga horária do curso: a carga horária total de um curso não poderá ultrapassar a quantidade de horas correspondente à sua duração. | `CursoService` (implementação a confirmar) | `POST /cursos`, `PATCH /cursos/{id}` |
+| RN-07 | Compatibilidade entre duração e carga horária do curso: a carga horária total não poderá ultrapassar a duração convertida em horas. A conversão usa 24 h/dia, 168 h/semana, 720 h/mês e 8.760 h/ano. | `CursoService`, `EnumUnidadeDuracao` | `POST /cursos`, `PATCH /cursos/{id}` |
 | RN-08 | Limite de vagas da turma: uma turma somente poderá receber novos alunos enquanto houver vagas disponíveis. A quantidade de alunos que ocupam vagas não poderá ultrapassar a capacidade estabelecida para a turma. | `EnturmacaoService` | `POST /turmas/{idTurma}/alunos` |
 
 **Detalhamento da RN-04:**
@@ -62,7 +62,7 @@ Do ponto de vista do estudante, oferece a possibilidade de estudar mesmo morando
 - **Retorno:** somente alunos afastados poderão retornar à disciplina enquanto as aulas estiverem em andamento.
 - **Cancelamento:** somente alunos enturmados, cursando ou afastados poderão ter sua enturmação cancelada, desde que a turma ainda não esteja em finalização ou encerrada.
 
-A RN-07 prevê a inclusão da unidade de duração (dia, semana, mês ou ano). O contrato OpenAPI fornecido ainda não contém `unidadeDuracao`; a atualização dos DTOs, da entidade, da migration e da validação precisa ser confirmada. A convenção de conversão de meses e anos em horas também deve ser consolidada.
+A RN-07 exige `unidadeDuracao` (`DIA`, `SEMANA`, `MES` ou `ANO`) no cadastro e permite alterá-la por PATCH. Para meses e anos, usa-se a convenção fixa de 30 e 365 dias; anos bissextos não alteram o limite calculado.
 
 **Fora do escopo:**
 
@@ -118,16 +118,16 @@ Cursos nascem em planejamento. Cursos publicados e suas grades ficam visíveis a
 | Usuario | V001 (identidade) | `Usuario`, implementada | `UsuarioRepository` | `UsuarioRequest`, `UsuarioUpdateRequest`, `UsuarioResponse` | Conversão de usuário | `UsuarioService` | `UsuarioController` |
 | UsuarioCredencial | V001 | `UsuarioCredencial` | `UsuarioCredencialRepository` | DTOs de autenticação | `UsuarioCredencialMapper` | `AuthService` | `AuthController` |
 | RegistroPendente | V001 | `RegistroPendente` | `RegistroPendenteRepository` | `RegisterRequest`, `VerifyEmailRequest`, `ResendVerificationRequest` | Conversão interna | `AuthService` | `AuthController` |
-| Curso | V002 | `Curso` | `CursoRepository` | `CursoRequest`, `CursoUpdateRequest`, `CursoResponse`, `CursoDetalheResponse`, `CursoDonoResponse` | `CursoMapper` | `CursoService` | `CursoController` |
+| Curso | V002, V003, V006 | `Curso` | `CursoRepository` | `CursoRequest`, `CursoUpdateRequest`, `CursoResponse`, `CursoDetalheResponse`, `CursoDonoResponse` | `CursoMapper` | `CursoService` | `CursoController` |
 | Disciplina | V002 | `Disciplina` | `DisciplinaRepository` | `DisciplinaRequest`, `DisciplinaUpdateRequest`, `DisciplinaResponse` | `DisciplinaMapper` | `DisciplinaService` | `DisciplinaController` |
 | GradeCurso | V002 | `GradeCurso` | `GradeCursoRepository` | `GradeCursoRequest`, `GradeCursoUpdateRequest`, `GradeCursoResponse` | `GradeCursoMapper` | `GradeCursoService` | `GradeCursoController` |
 | CursoPermissao | V003 | `CursoPermissao` | `CursoPermissaoRepository` | `CursoPermissaoRequest`, `CursoPermissaoResponse` | `CursoPermissaoMapper` | `CursoPermissaoService` | `CursoPermissaoController` |
 | Turma | V002 | `Turma` | `TurmaRepository` | `TurmaRequest`, `TurmaUpdateRequest`, `TurmaResponse`, `TurmaProfessorRequest` e DTOs relacionados | `TurmaMapper` | `TurmaService` | `TurmaController` |
 | Matricula | V002 | `Matricula` | `MatriculaRepository` | `MatriculaRequest`, `MatriculaUpdateRequest`, `MatriculaResponse` e DTOs relacionados | `MatriculaMapper` | `MatriculaService` | `MatriculaController` |
-| Enturmacao | V002 | `Enturmacao` | `EnturmacaoRepository` | `EnturmacaoRequest`, `EnturmacaoResponse`, `EnturmacaoTurmaResponse` | `EnturmacaoMapper` | `EnturmacaoService` | `EnturmacaoController` |
+| Enturmacao | V002, V005 | `Enturmacao` | `EnturmacaoRepository` | `EnturmacaoRequest`, `IniciarEnturmacoesRequest`, `EnturmacaoResponse`, `TurmaColegaResponse`, `EnturmacaoTurmaResponse` | `EnturmacaoMapper` | `EnturmacaoService` | `EnturmacaoController` |
 | Planejamento | V002 | `Planejamento` | `PlanejamentoRepository` | `PlanejamentoRequest`, `PlanejamentoUpdateRequest`, `PlanejamentoResponse` | `PlanejamentoMapper` | `PlanejamentoService` | `PlanejamentoController` |
 
-Classes compartilhadas: `PageResponse` e `PageMapper` (paginação), `ErroDTO`, `CampoErroDTO` e `ApiExceptionHandler` (erros), `RecursoNaoEncontradoException` e `RegraDeNegocioException` (exceções de negócio), `UsuarioAtual`, `CursoAuthorization` e `DisciplinaAuthorization` (segurança contextual).
+Classes compartilhadas: `PageResponse` e `PageMapper` (paginação), `ErroDTO`, `CampoErroDTO` e `ApiExceptionHandler` (erros), `RecursoNaoEncontradoException` e `RegraDeNegocioException` (exceções de negócio), `UsuarioAtual`, `CursoAuthorization`, `TurmaAuthorization` e `DisciplinaAuthorization` (segurança contextual).
 
 ## Entidades
 
@@ -169,7 +169,7 @@ A matrícula é realizada no curso, enquanto a enturmação vincula uma matrícu
 
 Os cursos possuem os estados `EM_PLANEJAMENTO` e `PUBLICADO`. O estado da turma é calculado pelas suas datas: `AGENDADA`, `PLANEJAMENTO`, `EM_ANDAMENTO`, `FINALIZACAO` e `ENCERRADA`. A enturmação possui os estados `ENTURMADO`, `CURSANDO`, `APROVADO`, `REPROVADO`, `AFASTADO` e `CANCELADO`.
 
-Atributos, tipos e detalhes adicionais devem ser mantidos em [docs/modelo-de-dominio.md](docs/modelo-de-dominio.md), que também precisa acompanhar a nova modelagem.
+Atributos, tipos e detalhes adicionais devem ser mantidos em [modelo-de-dominio.md](api-curso-online/docs/modelo-de-dominio.md), que também precisa acompanhar a nova modelagem.
 
 ## Rotas
 
@@ -206,12 +206,12 @@ As rotas de autenticação são públicas. As demais exigem JWT Bearer e as perm
 | Verbo | Caminho | O que faz | Regra | Sucesso | Erros |
 |---|---|---|---|---|---|
 | `GET` | `/cursos` | Listar cursos | — | `200` | `401`, `403` |
-| `POST` | `/cursos` | Cadastrar curso | RN-07 (a confirmar) | `201` | `400`, `401`, `403` |
+| `POST` | `/cursos` | Cadastrar curso com unidade de duração | RN-07 | `201` | `400`, `401`, `403` |
 | `POST` | `/cursos/{id}/publicar` | Publicar curso | RN-02 | `200` | `400`, `401`, `403`, `404` |
 | `POST` | `/cursos/{id}/despublicar` | Despublicar curso | — | `200` | `401`, `403`, `404` |
 | `GET` | `/cursos/{id}` | Consultar detalhes do curso | — | `200` | `401`, `403`, `404` |
-| `DELETE` | `/cursos/{id}` | Remover curso | — | `204` | `401`, `403`, `404`, `409` |
-| `PATCH` | `/cursos/{id}` | Atualizar curso | RN-07 (a confirmar) | `200` | `400`, `401`, `403`, `404` |
+| `DELETE` | `/cursos/{id}` | Remover curso sem itens de grade, matrículas ou turmas vinculadas | — | `204` | `400`, `401`, `403`, `404` |
+| `PATCH` | `/cursos/{id}` | Atualizar curso e validar a duração em horas | RN-07 | `200` | `400`, `401`, `403`, `404` |
 
 **Cursos — Permissões**
 
@@ -235,8 +235,9 @@ As rotas de autenticação são públicas. As demais exigem JWT Bearer e as perm
 | Verbo | Caminho | O que faz | Regra | Sucesso | Erros |
 |---|---|---|---|---|---|
 | `GET` | `/cursos/{idCurso}/grades` | Consultar grade curricular | — | `200` | `401`, `403`, `404` |
+| `GET` | `/cursos/{idCurso}/grades/{idGrade}` | Consultar item da grade | — | `200` | `401`, `403`, `404` |
 | `POST` | `/cursos/{idCurso}/grades` | Adicionar disciplina à grade | RN-01 | `201` | `400`, `401`, `403`, `404` |
-| `DELETE` | `/cursos/{idCurso}/grades/{idGrade}` | Remover disciplina da grade | — | `204` | `401`, `403`, `404`, `409` |
+| `DELETE` | `/cursos/{idCurso}/grades/{idGrade}` | Remover disciplina da grade sem turma vinculada | — | `204` | `400`, `401`, `403`, `404` |
 | `PATCH` | `/cursos/{idCurso}/grades/{idGrade}` | Atualizar item da grade curricular | RN-01 | `200` | `400`, `401`, `403`, `404` |
 
 **Cursos — Matrículas**
@@ -246,7 +247,7 @@ As rotas de autenticação são públicas. As demais exigem JWT Bearer e as perm
 | `GET` | `/cursos/{idCurso}/matriculas` | Listar matrículas do curso | — | `200` | `401`, `403`, `404` |
 | `POST` | `/cursos/{idCurso}/matriculas` | Matricular aluno no curso | — | `201` | `400`, `401`, `403`, `404` |
 | `GET` | `/cursos/{idCurso}/matriculas/{idMatricula}` | Consultar matrícula | — | `200` | `401`, `403`, `404` |
-| `DELETE` | `/cursos/{idCurso}/matriculas/{idMatricula}` | Remover matrícula | — | `204` | `401`, `403`, `404` |
+| `DELETE` | `/cursos/{idCurso}/matriculas/{idMatricula}` | Remover matrícula sem enturmações | — | `204` | `400`, `401`, `403`, `404` |
 | `PATCH` | `/cursos/{idCurso}/matriculas/{idMatricula}` | Atualizar matrícula | — | `200` | `400`, `401`, `403`, `404` |
 
 **Turmas**
@@ -255,25 +256,27 @@ As rotas de autenticação são públicas. As demais exigem JWT Bearer e as perm
 |---|---|---|---|---|---|
 | `PUT` | `/turmas/{id}/professor` | Vincular professor à turma | — | `200` | `400`, `401`, `403`, `404` |
 | `DELETE` | `/turmas/{id}/professor` | Desvincular professor da turma | — | `204` | `401`, `403`, `404` |
-| `GET` | `/turmas` | Listar turmas | — | `200` | `401`, `403` |
+| `GET` | `/turmas` | Listar turmas conforme papel e vínculo | — | `200` | `401`, `403` |
 | `POST` | `/turmas` | Cadastrar turma | — | `201` | `400`, `401`, `403`, `404` |
-| `GET` | `/turmas/{id}` | Consultar turma | — | `200` | `401`, `403`, `404` |
-| `DELETE` | `/turmas/{id}` | Remover turma | — | `204` | `401`, `403`, `404` |
+| `GET` | `/turmas/{id}` | Consultar turma conforme papel e vínculo | — | `200` | `401`, `403`, `404` |
+| `DELETE` | `/turmas/{id}` | Remover turma sem enturmações ou planejamento | — | `204` | `400`, `401`, `403`, `404` |
 | `PATCH` | `/turmas/{id}` | Atualizar turma | — | `200` | `400`, `401`, `403`, `404` |
 
 **Turmas — Enturmações**
 
 | Verbo | Caminho | O que faz | Regra | Sucesso | Erros |
 |---|---|---|---|---|---|
-| `GET` | `/turmas/{idTurma}/alunos` | Listar alunos da turma | — | `200` | `401`, `403`, `404` |
-| `POST` | `/turmas/{idTurma}/alunos` | Enturmar aluno | RN-03 | `201` | `400`, `401`, `403`, `404` |
+| `GET` | `/turmas/{idTurma}/alunos` | Listar dados dos alunos para gestor ou professor vinculado | — | `200` | `401`, `403`, `404` |
+| `GET` | `/turmas/{idTurma}/alunos/colegas` | Aluno consulta somente os nomes dos colegas da própria turma | — | `200` | `401`, `403`, `404` |
+| `POST` | `/turmas/{idTurma}/alunos` | Enturmar aluno cuja grade contém a disciplina | RN-03 | `201` | `400`, `401`, `403`, `404` |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/retornar` | Registrar retorno do aluno | RN-04 | `200` | `400`, `401`, `403`, `404` |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/reprovar` | Reprovar aluno | RN-04 | `200` | `400`, `401`, `403`, `404` |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/iniciar` | Iniciar disciplina | RN-04 | `200` | `400`, `401`, `403`, `404` |
+| `POST` | `/turmas/{idTurma}/alunos/iniciar` | Iniciar IDs informados ou todos os alunos elegíveis | RN-04 | `200` | `400`, `401`, `403`, `404` |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/cancelar` | Cancelar enturmação | RN-04 | `200` | `400`, `401`, `403`, `404` |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/aprovar` | Aprovar aluno | RN-04 | `200` | `400`, `401`, `403`, `404` |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/afastar` | Afastar aluno | RN-04 | `200` | `400`, `401`, `403`, `404` |
-| `GET` | `/turmas/{idTurma}/alunos/{idEnturmacao}` | Consultar aluno enturmado | — | `200` | `401`, `403`, `404` |
+| `GET` | `/turmas/{idTurma}/alunos/{idEnturmacao}` | Consultar a enturmação (aluno só consulta a própria) | — | `200` | `401`, `403`, `404` |
 | `DELETE` | `/turmas/{idTurma}/alunos/{idEnturmacao}` | Excluir enturmação | RN-05 | `204` | `400`, `401`, `403`, `404` |
 
 **Turmas — Planejamento Acadêmico**
@@ -285,7 +288,7 @@ As rotas de autenticação são públicas. As demais exigem JWT Bearer e as perm
 | `DELETE` | `/turmas/{idTurma}/planejamento` | Excluir planejamento acadêmico | RN-06 | `204` | `400`, `401`, `403`, `404` |
 | `PATCH` | `/turmas/{idTurma}/planejamento` | Atualizar planejamento acadêmico | RN-06 | `200` | `400`, `401`, `403`, `404` |
 
-Exemplo de criação de curso (contrato atual, anterior à inclusão da unidade de duração):
+Exemplo de criação de curso (contrato atual):
 
 ```http
 POST /cursos
@@ -297,6 +300,7 @@ Content-Type: application/json
   "descricao": "Curso de desenvolvimento de APIs REST",
   "grau": "Técnico",
   "duracao": 12,
+  "unidadeDuracao": "MES",
   "cargaHoraria": 800
 }
 ```
@@ -310,13 +314,14 @@ Resposta ilustrativa, `201 Created`:
   "descricao": "Curso de desenvolvimento de APIs REST",
   "grau": "Técnico",
   "duracao": 12,
+  "unidadeDuracao": "MES",
   "cargaHoraria": 800,
   "status": "EM_PLANEJAMENTO",
   "dono": { "id": 2, "nome": "Coordenador" }
 }
 ```
 
-A unidade de duração será explicitada quando a RN-07 estiver integrada ao contrato.
+A unidade de duração faz parte do contrato e da persistência do curso.
 
 ### Erros
 
@@ -382,17 +387,17 @@ Para parar: `Ctrl+C` na API e `docker compose stop` no banco. Para reinicializar
 
 | Parte | Situação |
 |---|---|
-| Desenho | Modelo acadêmico e regras RN-01 a RN-07 definidos; evolução da autorização contextual em andamento. |
-| Estrutura | Camadas e recursos acadêmicos apresentados na implementação; contrato OpenAPI com 54 operações e 46 schemas. |
-| API e regras | RN-01 a RN-06 possuem implementações discutidas; RN-07 definida, aguardando confirmação da integração. A validação integral por compilação e testes de integração não foi comprovada nesta revisão. |
-| Segurança | JWT Bearer, papéis, delegação de permissões de curso e autorização contextual; políticas finais de gestão de turmas e matrículas ainda devem ser consolidadas. |
+| Desenho | Modelo acadêmico e regras RN-01 a RN-08 documentados; leitura de turma considera papel, vínculo e período. |
+| Estrutura | Camadas e recursos acadêmicos apresentados na implementação; as novas rotas elevam o contrato esperado para 57 operações e 49 schemas. |
+| API e regras | RN-07, início em lote, consultas por papel e bloqueios de exclusão descritos no código e no modelo de domínio. Compilação e testes de integração não foram executados nesta alteração. |
+| Segurança | JWT Bearer, papéis, delegação de permissões de curso e autorização contextual de turma por responsável, professor e aluno. |
 | Documentação | README atualizado com base no OpenAPI fornecido; documentos complementares e anotações de erros precisam acompanhar a versão atual. |
 
 ## Documentação
 
 | Documento | O que tem |
 |---|---|
-| [Modelo de domínio](docs/modelo-de-dominio.md) | Entidades, relacionamentos, diagrama das tabelas e migrations; revisar conforme o modelo atual. |
+| [Modelo de domínio](api-curso-online/docs/modelo-de-dominio.md) | Entidades, relacionamentos, diagrama das tabelas, migrations e detalhamento das alterações de código. |
 | [Contrato da API](docs/contrato-da-api.md) | Rotas, DTOs, exemplos de JSON e erros; sincronizar com o OpenAPI atual. |
 | [Autoavaliação](docs/autoavaliacao.md) | Critérios da revisão do código, marcados pelo grupo. |
 | [Swagger UI](http://localhost:8080/swagger-ui.html) | Documentação interativa da API em execução. |
