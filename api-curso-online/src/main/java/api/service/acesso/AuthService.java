@@ -133,7 +133,7 @@ public class AuthService {
                         ));
 
                 if (credencialService.existe(usuario.getId())) {
-                return response;
+                        return response;
                 }
 
                 String codigo = gerarCodigo();

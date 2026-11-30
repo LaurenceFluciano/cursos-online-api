@@ -53,6 +53,11 @@ Do ponto de vista do estudante, oferece a possibilidade de estudar mesmo morando
 | RN-06 | Planejamento acadêmico da turma: somente o professor responsável pela turma poderá elaborar, atualizar ou excluir seu planejamento acadêmico, desde que a turma esteja no período de planejamento ou com as aulas em andamento. | `PlanejamentoService` | `POST`, `PATCH`, `DELETE /turmas/{idTurma}/planejamento` |
 | RN-07 | Compatibilidade entre duração e carga horária do curso: a carga horária total não poderá ultrapassar a duração convertida em horas. A conversão usa 24 h/dia, 168 h/semana, 720 h/mês e 8.760 h/ano. | `CursoService`, `EnumUnidadeDuracao` | `POST /cursos`, `PATCH /cursos/{id}` |
 | RN-08 | Limite de vagas da turma: uma turma somente poderá receber novos alunos enquanto houver vagas disponíveis. A quantidade de alunos que ocupam vagas não poderá ultrapassar a capacidade estabelecida para a turma. | `EnturmacaoService` | `POST /turmas/{idTurma}/alunos` |
+| RN-09 | Padronização dos horários: os horários de início e término dos períodos de aula deverão respeitar intervalos de cinco minutos, sem segundos ou frações de segundo. | `GradeHorarioTurmaService` | `POST /turmas/{idTurma}/horarios`, `PATCH /turmas/{idTurma}/horarios/{idHorario}` |
+| RN-10 | Consistência dos intervalos: o horário de término de um período de aula deverá ser posterior ao horário de início. | `GradeHorarioTurmaService` | `POST /turmas/{idTurma}/horarios`, `PATCH /turmas/{idTurma}/horarios/{idHorario}` |
+| RN-11 | Exclusividade dos horários da turma: uma turma não poderá possuir períodos de aula sobrepostos, sendo permitidos períodos consecutivos. | `GradeHorarioTurmaService` | `POST /turmas/{idTurma}/horarios`, `PATCH /turmas/{idTurma}/horarios/{idHorario}` |
+| RN-12 | Disponibilidade docente: um professor não poderá ser responsável por aulas simultâneas em diferentes turmas. | `GradeHorarioTurmaService` | `POST /turmas/{idTurma}/horarios`, `PATCH /turmas/{idTurma}/horarios/{idHorario}` |
+
 
 **Detalhamento da RN-04:**
 
