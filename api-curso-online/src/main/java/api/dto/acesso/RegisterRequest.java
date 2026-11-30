@@ -24,7 +24,7 @@ public record RegisterRequest(
     String email,
 
     @NotBlank
-    @Size(min = 12, max = 72)
+    @Size(max = 72)
     @Schema(
         description = """
             Senha com pelo menos 12 caracteres.
