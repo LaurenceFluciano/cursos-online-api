@@ -32,7 +32,7 @@ public class TokenService {
         this.validadeAcesso = validadeAcesso;
     }
 
-    public Jwt gerarAcesso(Usuario usuario) {
+    public Jwt gerarAcesso(Usuario usuario, int versaoToken) {
 
         Instant agora = relogio.instant();
 
@@ -42,6 +42,7 @@ public class TokenService {
                 .issuedAt(agora)
                 .expiresAt(agora.plus(validadeAcesso))
                 .id(UUID.randomUUID().toString())
+                .claim("versao_token", versaoToken)
 
                 .claim("nome", usuario.getNome())
 

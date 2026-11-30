@@ -109,6 +109,43 @@ public class AuthController {
                 .body(authService.resendVerification(request));
     }
 
+    @PostMapping("/forgot-password")
+    @Operation(
+        summary = "Solicitar recuperação de senha",
+        description = """
+            Solicita ou reenvia um código temporário de recuperação. A resposta
+            é sempre genérica e aceita, sem revelar se a conta existe.
+            """
+    )
+    @ApiResponses({
+        @ApiResponse(responseCode = "202", description = "Solicitação recebida"),
+        @ApiResponse(responseCode = "400", description = "E-mail inválido")
+    })
+    public ResponseEntity<MensagemResponse> forgotPassword(
+            @RequestBody @Valid ForgotPasswordRequest request
+    ) {
+        return ResponseEntity.accepted().body(authService.forgotPassword(request));
+    }
+
+    @PostMapping("/change-password")
+    @Operation(
+        summary = "Redefinir senha",
+        description = """
+            Valida um código de recuperação de senha, aplica a política de
+            segurança e invalida os tokens de acesso anteriores.
+            """
+    )
+    @ApiResponses({
+        @ApiResponse(responseCode = "204", description = "Senha alterada"),
+        @ApiResponse(responseCode = "400", description = "Código inválido ou senha insegura")
+    })
+    public ResponseEntity<Void> changePassword(
+            @RequestBody @Valid ChangePasswordRequest request
+    ) {
+        authService.changePassword(request);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/login")
     @Operation(
         summary = "Autenticar usuário",

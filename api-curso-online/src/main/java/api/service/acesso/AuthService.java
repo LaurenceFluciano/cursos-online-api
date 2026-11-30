@@ -8,6 +8,8 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -20,6 +22,8 @@ import api.dto.acesso.MensagemResponse;
 import api.dto.acesso.RegisterRequest;
 import api.dto.acesso.ResendVerificationRequest;
 import api.dto.acesso.VerifyEmailRequest;
+import api.dto.acesso.ForgotPasswordRequest;
+import api.dto.acesso.ChangePasswordRequest;
 import api.mapper.acesso.AuthMapper;
 import api.mapper.acesso.UsuarioCredencialMapper;
 import api.model.acesso.OperacaoPendente;
@@ -35,6 +39,7 @@ import api.service.RegraDeNegocioException;
 @Service
 public class AuthService {
 
+        private static final Logger log = LoggerFactory.getLogger(AuthService.class);
         private static final SecureRandom RANDOM = new SecureRandom();
 
         private static final Duration TEMPO_EXPIRACAO =
@@ -72,6 +77,7 @@ public class AuthService {
         private final OperacaoPendenteService operacaoPendenteService;
         private final AvisoSegurancaService avisoSegurancaService;
         private final EnviarCodigoAcessoService enviarCodigoAcessoService;
+        private final RecuperacaoSenhaLimiteService recuperacaoSenhaLimiteService;
         private final PasswordEncoder passwordEncoder;
         private final TokenService tokenService;
         private final Clock relogio;
@@ -90,6 +96,7 @@ public class AuthService {
                 OperacaoPendenteService operacaoPendenteService,
                 AvisoSegurancaService avisoSegurancaService,
                 EnviarCodigoAcessoService enviarCodigoAcessoService,
+                RecuperacaoSenhaLimiteService recuperacaoSenhaLimiteService,
                 PasswordEncoder passwordEncoder,
                 TokenService tokenService,
                 Clock relogio,
@@ -120,6 +127,7 @@ public class AuthService {
                 this.operacaoPendenteService = operacaoPendenteService;
                 this.avisoSegurancaService = avisoSegurancaService;
                 this.enviarCodigoAcessoService = enviarCodigoAcessoService;
+                this.recuperacaoSenhaLimiteService = recuperacaoSenhaLimiteService;
                 this.passwordEncoder = passwordEncoder;
 
                 this.tokenService = tokenService;
@@ -366,6 +374,102 @@ public class AuthService {
                 return response;
         }
 
+        @Transactional
+        public MensagemResponse forgotPassword(ForgotPasswordRequest request) {
+                String email = normalizarEmail(request.email());
+                MensagemResponse response = new MensagemResponse(
+                        "Caso seja possível prosseguir, você receberá instruções por e-mail."
+                );
+
+                Usuario usuario = usuarioRepository
+                        .buscarPorEmailParaAtualizacao(email)
+                        .orElse(null);
+                if (usuario == null || !credencialService.existe(usuario.getId())) {
+                        return response;
+                }
+
+                Instant agora = relogio.instant();
+                if (!recuperacaoSenhaLimiteService.registrarEnvioSePermitido(
+                        email,
+                        usuario.getId(),
+                        agora
+                )) {
+                        return response;
+                }
+
+                String codigoAnterior = operacaoPendenteService
+                        .buscarAtivaPorUsuarioId(
+                                usuario.getId(),
+                                TipoOperacao.RECUPERACAO_SENHA
+                        )
+                        .map(OperacaoPendente::getCodigoHash)
+                        .orElse(null);
+                String codigo = gerarCodigoDiferente(codigoAnterior);
+                String codigoHash = passwordEncoder.encode(codigo);
+                Instant expiraEm = agora.plus(TEMPO_EXPIRACAO);
+
+                operacaoPendenteService.cadastrarOuAtualizarCodigoSemLimite(
+                        usuario,
+                        TipoOperacao.RECUPERACAO_SENHA,
+                        null,
+                        codigoHash,
+                        expiraEm,
+                        agora
+                );
+                enviarEmailComSeguranca(
+                        () -> enviarCodigoAcessoService
+                                .enviarCodigoRecuperacao(usuario.getEmail(), codigo)
+                );
+                return response;
+        }
+
+        @Transactional(noRollbackFor = VerificacaoOperacaoInvalidaException.class)
+        public void changePassword(ChangePasswordRequest request) {
+                String email = normalizarEmail(request.email());
+                validarSenha(request.novaSenha(), email);
+
+                Usuario usuario = usuarioRepository
+                        .buscarPorEmailParaAtualizacao(email)
+                        .orElseThrow(VerificacaoOperacaoInvalidaException::new);
+                UsuarioCredencial credencial = credencialService
+                        .buscarParaAutenticacao(usuario.getId())
+                        .orElseThrow(VerificacaoOperacaoInvalidaException::new);
+                OperacaoPendente operacao = operacaoPendenteService
+                        .buscarAtivaPorUsuarioId(
+                                usuario.getId(),
+                                TipoOperacao.RECUPERACAO_SENHA
+                        )
+                        .orElseThrow(VerificacaoOperacaoInvalidaException::new);
+
+                Instant agora = relogio.instant();
+                if (operacao.getCodigoHash() == null
+                        || !agora.isBefore(operacao.getExpiraEm())) {
+                        operacaoPendenteService.concluir(operacao, agora);
+                        throw new VerificacaoOperacaoInvalidaException();
+                }
+
+                if (!passwordEncoder.matches(
+                        request.codigo(),
+                        operacao.getCodigoHash()
+                )) {
+                        operacao.registrarFalhaVerificacao();
+                        if (operacao.getTentativas() >= 3) {
+                                operacaoPendenteService.concluir(operacao, agora);
+                        } else {
+                                operacaoPendenteService.salvar(operacao);
+                        }
+                        throw new VerificacaoOperacaoInvalidaException();
+                }
+
+                credencial.alterarSenha(passwordEncoder.encode(request.novaSenha()));
+                credencialService.salvar(credencial);
+                operacaoPendenteService.concluir(operacao, agora);
+                enviarEmailComSeguranca(
+                        () -> enviarCodigoAcessoService
+                                .enviarAvisoSenhaAlterada(usuario.getEmail())
+                );
+        }
+
         @Transactional(
                 noRollbackFor = {
                         CredenciaisInvalidasException.class,
@@ -444,7 +548,10 @@ public class AuthService {
 
         credencial.registrarSucesso();
 
-        Jwt token = tokenService.gerarAcesso(usuario);
+        Jwt token = tokenService.gerarAcesso(
+                usuario,
+                credencial.getVersaoToken()
+        );
 
         long expiresIn = Duration.between(
                 token.getIssuedAt(),
@@ -461,6 +568,14 @@ public class AuthService {
                 return new CredenciaisInvalidasException(
                         "E-mail ou senha inválidos."
                 );
+        }
+
+        private void enviarEmailComSeguranca(Runnable envio) {
+                try {
+                        envio.run();
+                } catch (RuntimeException erro) {
+                        log.warn("Falha ao enviar e-mail de segurança.", erro);
+                }
         }
 
         private String gerarCodigo() {

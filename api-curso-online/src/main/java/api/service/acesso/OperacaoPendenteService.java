@@ -102,6 +102,42 @@ public class OperacaoPendenteService {
         return true;
     }
 
+    @Transactional
+    public void cadastrarOuAtualizarCodigoSemLimite(
+            Usuario usuario,
+            TipoOperacao tipoOperacao,
+            String senhaHash,
+            String codigoHash,
+            Instant expiraEm,
+            Instant agora
+    ) {
+        bloquearUsuario(usuario.getId());
+        OperacaoPendente operacao = repository
+                .buscarAtivaParaAtualizacao(usuario.getId(), tipoOperacao)
+                .orElse(null);
+
+        if (operacao == null) {
+            operacao = OperacaoPendenteMapper.toEntity(
+                    usuario,
+                    tipoOperacao,
+                    senhaHash,
+                    codigoHash,
+                    expiraEm
+            );
+            operacao.setTentativasDesde(agora);
+            operacao.setEnviosCodigo(1);
+            operacao.setEnviosDesde(agora);
+            operacao.setUltimoEnvioEm(agora);
+        } else {
+            operacao.setSenhaHash(senhaHash);
+            operacao.setCodigoHash(codigoHash);
+            operacao.setExpiraEm(expiraEm);
+            operacao.setTentativas(0);
+            operacao.setTentativasDesde(agora);
+        }
+        repository.save(operacao);
+    }
+
     private void bloquearUsuario(Long usuarioId) {
         usuarioRepository.buscarPorIdParaAtualizacao(usuarioId)
                 .orElseThrow(() -> new IllegalStateException(

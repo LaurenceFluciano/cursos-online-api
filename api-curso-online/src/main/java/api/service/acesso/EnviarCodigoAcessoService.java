@@ -31,6 +31,39 @@ class EnviarCodigoAcessoService {
         );
     }
 
+    void enviarCodigoRecuperacao(String email, String codigo) {
+        sender.send(
+                email,
+                "EduBeans - Recuperação de senha",
+                """
+                Olá!
+
+                Seu código para redefinir a senha é:
+
+                %s
+
+                Caso não tenha solicitado a recuperação, ignore esta mensagem.
+
+                Equipe EduBeans.
+                """.formatted(codigo)
+        );
+    }
+
+    void enviarAvisoSenhaAlterada(String email) {
+        sender.send(
+                email,
+                "EduBeans - Senha alterada",
+                """
+                Olá!
+
+                A senha da sua conta foi alterada. Se você não realizou
+                essa alteração, entre em contato com o suporte.
+
+                Equipe EduBeans.
+                """
+        );
+    }
+
     void enviarAvisoSeguranca(String email) {
         sender.send(
                 email,
