@@ -1,6 +1,10 @@
 package api.security;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.time.Clock;
 
@@ -31,103 +35,140 @@ import org.springframework.security.web.SecurityFilterChain;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.attribute.PosixFilePermissions;
+
 @Configuration
 @EnableMethodSecurity
 public class SegurancaConfig {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(SegurancaConfig.class);
+        private static final Logger log =
+                LoggerFactory.getLogger(SegurancaConfig.class);
 
-    @Bean
-    public SecurityFilterChain filtros(
-            HttpSecurity http,
-            RespostasDeSeguranca respostas,
-            JwtAuthenticationConverter converter
-    ) throws Exception {
+        @Bean
+        public SecurityFilterChain filtros(
+                HttpSecurity http,
+                RespostasDeSeguranca respostas,
+                JwtAuthenticationConverter converter
+        ) throws Exception {
 
-        http
-                .csrf(csrf -> csrf.disable())
+                http
+                        .csrf(csrf -> csrf.disable())
 
-                .sessionManagement(s -> s
-                        .sessionCreationPolicy(
-                                SessionCreationPolicy.STATELESS
+                        .sessionManagement(s -> s
+                                .sessionCreationPolicy(
+                                        SessionCreationPolicy.STATELESS
+                                )
                         )
-                )
 
-                .authorizeHttpRequests(rotas -> rotas
+                        .authorizeHttpRequests(rotas -> rotas
 
-                        .requestMatchers(
-                                HttpMethod.POST,
-                                "/auth/register",
-                                "/auth/login",
-                                "/auth/verify-email",
-                                "/auth/resend-verification"
-                        ).permitAll()
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/auth/register",
+                                        "/auth/login",
+                                        "/auth/verify-email",
+                                        "/auth/resend-verification"
+                                ).permitAll()
 
-                        .requestMatchers(
-                                "/swagger-ui.html",
-                                "/swagger-ui/**",
-                                "/v3/api-docs/**",
-                                "/error"
-                        ).permitAll()
+                                .requestMatchers(
+                                        "/swagger-ui.html",
+                                        "/swagger-ui/**",
+                                        "/v3/api-docs/**",
+                                        "/error"
+                                ).permitAll()
 
-                        .anyRequest().authenticated()
-                )
-
-                .oauth2ResourceServer(rs -> rs
-                        .jwt(jwt -> jwt
-                                .jwtAuthenticationConverter(converter)
+                                .anyRequest().authenticated()
                         )
-                        .authenticationEntryPoint(respostas)
-                        .accessDeniedHandler(respostas)
-                )
 
-                .exceptionHandling(e -> e
-                        .authenticationEntryPoint(respostas)
-                        .accessDeniedHandler(respostas)
-                );
+                        .oauth2ResourceServer(rs -> rs
+                                .jwt(jwt -> jwt
+                                        .jwtAuthenticationConverter(converter)
+                                )
+                                .authenticationEntryPoint(respostas)
+                                .accessDeniedHandler(respostas)
+                        )
 
-        return http.build();
-    }
+                        .exceptionHandling(e -> e
+                                .authenticationEntryPoint(respostas)
+                                .accessDeniedHandler(respostas)
+                        );
 
-    @Bean
-    public PasswordEncoder codificadorDeSenha(
-            @Value("${seguranca.bcrypt.custo:12}") int custo
-    ) {
-        return new BCryptPasswordEncoder(custo);
-    }
+                return http.build();
+        }
 
-    @Bean
-    public SecretKey chaveDosTokens(
-            @Value("${seguranca.jwt.segredo:}") String segredo
-    ) {
+        @Bean
+        public PasswordEncoder codificadorDeSenha(
+                @Value("${seguranca.bcrypt.custo:12}") int custo
+        ) {
+                return new BCryptPasswordEncoder(custo);
+        }
 
-        byte[] bytes;
+        @Bean
+        public SecretKey chaveDosTokens(
+                @Value("${seguranca.jwt.segredo:}") String segredo,
+                @Value("${seguranca.jwt.arquivo}") String arquivo
+        ) throws IOException {
 
-        if (segredo == null || segredo.isBlank()) {
+        if (segredo != null && !segredo.isBlank()) {
 
-            log.warn(
-                    "JWT_SEGREDO não definido. "
-                    + "Utilizando uma chave temporária."
-            );
+                byte[] bytes = segredo.getBytes(StandardCharsets.UTF_8);
 
-            bytes = new byte[32];
-
-            new SecureRandom().nextBytes(bytes);
-
-        } else {
-
-            bytes = segredo.getBytes(StandardCharsets.UTF_8);
-
-            if (bytes.length < 32) {
+                if (bytes.length < 32) {
                 throw new IllegalStateException(
                         "JWT_SEGREDO precisa ter pelo menos 32 bytes."
                 );
-            }
+                }
+
+                log.info("Utilizando chave JWT configurada externamente.");
+
+                return new SecretKeySpec(bytes, "HmacSHA256");
         }
 
+        Path caminho = Path.of(arquivo).toAbsolutePath();
+
+        Files.createDirectories(caminho.getParent());
+
+        if (!Files.exists(caminho)) {
+
+                byte[] bytes = new byte[32];
+
+                new SecureRandom().nextBytes(bytes);
+
+                try {
+
+                Files.createFile(
+                        caminho,
+                        PosixFilePermissions.asFileAttribute(
+                                PosixFilePermissions.fromString("rw-------")
+                        )
+                );
+
+                Files.write(caminho, bytes);
+
+                log.info("Nova chave JWT gerada e armazenada.");
+
+                } catch (FileAlreadyExistsException e) {
+
+                log.info("Arquivo de chave JWT já existente.");
+                }
+        }
+
+        byte[] bytes = Files.readAllBytes(caminho);
+
+        if (bytes.length != 32) {
+                throw new IllegalStateException(
+                        "Arquivo de chave JWT inválido."
+                );
+        }
+
+        log.info("Chave JWT persistente carregada.");
+
         return new SecretKeySpec(bytes, "HmacSHA256");
-    }
+        }
 
     @Bean
     public JwtEncoder jwtEncoder(SecretKey chave) {
