@@ -1,0 +1,2 @@
+ALTER TABLE turma
+    ALTER COLUMN professor_id DROP NOT NULL;

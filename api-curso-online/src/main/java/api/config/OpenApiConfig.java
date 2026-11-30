@@ -1,37 +1,60 @@
-// Declara o pacote das classes de configuração da aplicação.
 package api.config;
 
-// Importa a anotação que permite declarar beans por método.
 import org.springframework.context.annotation.Bean;
-// Importa a anotação que marca a classe como fonte de configuração.
 import org.springframework.context.annotation.Configuration;
 
-// Importa o modelo Java do documento OpenAPI.
 import io.swagger.v3.oas.models.OpenAPI;
-// Importa o bloco "info" (título, versão, descrição) do documento.
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 
-// Aula 09 -- O springdoc monta o documento OpenAPI sozinho, lendo os
-// Controllers (rotas, verbos, status) e os DTOs (formato do JSON). Este bean
-// só completa o cabeçalho do documento: o que aparece no topo do Swagger UI
-// em http://localhost:8080/swagger-ui.html.
-// Diz ao Spring que esta classe declara beans.
 @Configuration
 public class OpenApiConfig {
 
-    // O objeto devolvido aqui vira a raiz do JSON em /v3/api-docs.
     @Bean
     public OpenAPI apiDoProjeto() {
-        // Monta o documento com o bloco "info" preenchido.
         return new OpenAPI()
                 .info(new Info()
-                        // TROQUE: nome da API do grupo, em destaque no Swagger UI.
-                        .title("Projeto Final - NOME DO PROJETO")
-                        // Versão do contrato -- aqui, a etapa em que ele foi publicado.
+                        .title("EduBeans API")
                         .version("Etapa 1")
-                        // TROQUE: tema, integrantes e o que a API faz (aceita Markdown).
-                        .description("API REST do Projeto Final da disciplina de Backend (SATC). "
-                                + "Todo corpo de requisição e de resposta é um **DTO** "
-                                + "e todo erro 400/404 sai no formato `ErroDTO`."));
+                        .description("""
+                            ## Projeto Final — Backend (SATC)
+
+                            **Tema:** Educação e Aprendizagem
+
+                            API REST para um Ambiente Virtual de Aprendizagem
+                            institucional, destinado ao gerenciamento acadêmico
+                            e à execução do ensino nas modalidades EAD e REMOTO.
+
+                            ### Funcionalidades
+
+                            - Gerenciamento de usuários e papéis;
+                            - Autenticação e verificação de e-mail;
+                            - Gerenciamento de cursos e disciplinas;
+                            - Organização da grade dos cursos;
+                            - Gerenciamento de turmas e matrículas.
+
+                            ### Segurança — Carta C4: Guardião
+
+                            Autenticação baseada em JWT Bearer Token
+                            e controle de acesso baseado em papéis.
+
+                            ### Contrato da API
+
+                            Os corpos de requisição e resposta utilizam DTOs.
+                            Os erros 400 e 404 seguem o formato `ErroDTO`.
+                            """))
+                .components(new Components()
+                        .addSecuritySchemes(
+                                "bearerAuth",
+                                new SecurityScheme()
+                                        .type(SecurityScheme.Type.HTTP)
+                                        .scheme("bearer")
+                                        .bearerFormat("JWT")
+                                        .description(
+                                            "Token JWT obtido pelo endpoint "
+                                            + "POST /auth/login."
+                                        )
+                        ));
     }
 }

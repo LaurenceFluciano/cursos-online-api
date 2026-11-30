@@ -81,6 +81,23 @@
             <artifactId>flyway-database-postgresql</artifactId>
         </dependency>
 
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
+
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        
         <!-- Aula 09, Swagger: o springdoc lê os Controllers e os DTOs na subida da
              aplicação e gera o contrato OpenAPI (/v3/api-docs) e a página interativa
              do Swagger UI (/swagger-ui.html). Não faz parte do ecossistema gerenciado

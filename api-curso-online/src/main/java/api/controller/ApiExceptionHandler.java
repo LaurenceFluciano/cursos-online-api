@@ -34,6 +34,14 @@ import api.service.RecursoNaoEncontradoException;
 // Importa a exceção das regras de negócio violadas.
 import api.service.RegraDeNegocioException;
 
+import java.time.Clock;
+import java.time.Duration;
+
+import org.springframework.http.HttpHeaders;
+
+import api.security.CredenciaisInvalidasException;
+import api.security.ContaBloqueadaException;
+
 // Trata exceções de qualquer controller da API, num único lugar.
 //
 // Toda resposta de erro sai como ErroDTO (Aula 09, Exercício 5): esta classe
@@ -51,6 +59,55 @@ import api.service.RegraDeNegocioException;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
+    private final Clock relogio;
+
+    public ApiExceptionHandler(Clock relogio) {
+        this.relogio = relogio;
+    }
+
+    @ExceptionHandler(ContaBloqueadaException.class)
+    public ResponseEntity<ErroDTO> tratarContaBloqueada(
+            ContaBloqueadaException e,
+            HttpServletRequest request
+    ) {
+        Duration restante = Duration.between(
+                relogio.instant(),
+                e.getAte()
+        );
+
+        long segundos = Math.max(
+                0,
+                restante.toSeconds()
+                    + (restante.getNano() > 0 ? 1 : 0)
+        );
+
+        ResponseEntity<ErroDTO> resposta = responder(
+                HttpStatus.TOO_MANY_REQUESTS,
+                e.getMessage(),
+                request,
+                List.of()
+        );
+
+        return ResponseEntity
+                .status(resposta.getStatusCode())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(segundos))
+                .body(resposta.getBody());
+    }
+
+
+    @ExceptionHandler(CredenciaisInvalidasException.class)
+    public ResponseEntity<ErroDTO> tratarCredenciaisInvalidas(
+            CredenciaisInvalidasException e,
+            HttpServletRequest request
+    ) {
+        return responder(
+                HttpStatus.UNAUTHORIZED,
+                e.getMessage(),
+                request,
+                List.of()
+        );
+    }
+
     // 404: trata a classe-mãe, então vale para toda exceção que herda dela --
     // a resposta é a mesma, só a mensagem muda (e já vem pronta de cada exceção).
     @ExceptionHandler(RecursoNaoEncontradoException.class)
@@ -66,6 +123,7 @@ public class ApiExceptionHandler {
         // Sem erros de campo: o problema não é um campo, é a regra.
         return responder(HttpStatus.BAD_REQUEST, e.getMessage(), request, List.of());
     }
+
 
     // 400 de validação: o @Valid reprovou o DTO antes do Controller rodar.
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -100,4 +158,5 @@ public class ApiExceptionHandler {
         // O status vai na linha de status HTTP e também dentro do corpo.
         return ResponseEntity.status(status).body(erro);
     }
+
 }
