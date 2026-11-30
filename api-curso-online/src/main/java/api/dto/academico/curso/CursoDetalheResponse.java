@@ -1,5 +1,6 @@
 package api.dto.academico.curso;
 
+import api.model.academico.EnumUnidadeDuracao;
 import api.model.academico.StatusCurso;
 
 import api.dto.academico.grade.GradeCursoResponse;
@@ -13,6 +14,7 @@ public record CursoDetalheResponse(
     String descricao,
     String grau,
     Integer duracao,
+    EnumUnidadeDuracao unidadeDuracao,
     Integer cargaHoraria,
     StatusCurso status,
     CursoDonoResponse dono,

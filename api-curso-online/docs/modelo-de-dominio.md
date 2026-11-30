@@ -78,13 +78,16 @@ Curso do catálogo institucional, criado em planejamento e publicado mediante as
 | `descricao` | `String` | `descricao` | não | TEXT |
 | `grau` | `String` | `grau` | sim | Não vazio no DTO |
 | `duracao` | `Integer` | `duracao` | sim | Positiva no DTO |
+| `unidadeDuracao` | `EnumUnidadeDuracao` | `unidade_duracao` | sim | `DIA`, `SEMANA`, `MES` ou `ANO`; enum persistido como texto |
 | `cargaHoraria` | `Integer` | `carga_horaria` | sim | Positiva no DTO |
 | `dono` | `Usuario` | `dono_id` | sim | FK para usuario |
 | `status` | `StatusCurso` | `status` | sim | Inicialmente EM_PLANEJAMENTO |
 
 **RN-02:** a publicação exige que a soma das cargas horárias da grade seja igual à carga horária do curso. Divergências são permitidas durante o planejamento.
 
-**RN-07 (pendente de confirmação da implementação):** a carga horária não pode exceder a duração convertida em horas. A entidade enviada ainda não possui a unidade de duração; portanto, ela não aparece como coluna existente.
+**RN-07:** a carga horária não pode exceder a duração convertida em horas. A conversão adotada é fixa: 1 dia = 24 horas, 1 semana = 168 horas, 1 mês = 720 horas (30 dias) e 1 ano = 8.760 horas (365 dias). O service aplica a regra no cadastro e no PATCH usando os valores finais do curso, inclusive quando o PATCH altera somente um dos campos.
+
+A exclusão de curso é bloqueada quando uma disciplina da grade está ligada a uma turma, quando ainda há itens na grade ou quando há matrículas. Remova os itens pela rota da grade e preserve os registros acadêmicos antes de tentar remover o curso.
 
 ### Disciplina
 
@@ -115,6 +118,8 @@ Componente curricular que vincula disciplina e curso, com fase e carga horária 
 | `cargaHoraria` | `Integer` | `carga_horaria` | sim | Positiva no DTO |
 
 **RN-01:** uma disciplina não pode integrar mais de uma vez a grade do mesmo curso, independentemente da fase e da publicação. A entidade enviada não declara `@UniqueConstraint` para esse par; a existência da constraint SQL precisa ser conferida na migration correspondente.
+
+A exclusão de um item da grade, ou a troca de sua disciplina, é bloqueada enquanto existir uma turma vinculada à mesma disciplina. Como `Turma` aponta para `Disciplina` e não para `GradeCurso`, essa verificação é feita pelo identificador da disciplina.
 
 ### CursoPermissao
 
@@ -160,6 +165,10 @@ Oferta de uma disciplina em um período letivo. O professor pode ser vinculado d
 
 Modalidades: `EAD`, `REMOTO`. Turnos: `MATUTINO`, `VESPERTINO`, `NOTURNO`, `INTEGRAL`.
 
+**Acesso às turmas:** administradores podem consultar todas; coordenadores podem gerenciar as turmas de que são donos; professores podem consultar apenas as próprias turmas nos estados calculados `PLANEJAMENTO` e `EM_ANDAMENTO`; alunos podem consultar as turmas em que possuem enturmação não cancelada. A consulta de colegas tem uma resposta própria que expõe somente os nomes dos demais alunos.
+
+A exclusão de turma é bloqueada se houver enturmações ou planejamento, evitando falha de chave estrangeira e perda de histórico.
+
 | Tipo de período | Meses | Dias letivos mínimos no enum |
 |---|---|---|
 | BIMESTRE | 2 | 34 |
@@ -195,6 +204,8 @@ Vínculo acadêmico entre um usuário aluno e um curso. Não implica enturmaçã
 | `curso` | `Curso` | `curso_id` | sim | FK para curso |
 | `dataMatricula` | `LocalDate` | `data_matricula` | sim | Informada na requisição |
 
+A exclusão da matrícula é bloqueada enquanto existir qualquer enturmação associada, inclusive cancelada, para preservar o histórico acadêmico.
+
 
 
 ### Enturmacao
@@ -212,6 +223,10 @@ Vínculo de uma matrícula com uma turma, com situação acadêmica própria.
 | `status` | `EnumStatusEnturmacao` | `status` | sim | Inicialmente ENTURMADO |
 
 Unicidade composta (`matricula_id`, `turma_id`) declarada em JPA. A RN-03 permite novas enturmações em turmas agendadas ou com aulas em andamento. A RN-04 limita as transições de situação acadêmica; a RN-05 restringe a exclusão física a alunos ainda enturmados, antes das aulas.
+
+Na criação da enturmação, a disciplina da turma também precisa existir na grade do curso da matrícula. A mesma matrícula não pode ser vinculada duas vezes à mesma turma.
+
+O início individual continua disponível. Uma operação adicional inicia um conjunto de IDs informado ou, com a lista vazia, todas as enturmações ainda `ENTURMADO`; a turma precisa estar `EM_ANDAMENTO`. Na operação em lote, os IDs são conferidos antes da alteração, e uma seleção inválida não inicia parcialmente a turma.
 
 | Operação | Origem | Destino | Período da turma |
 |---|---|---|---|
@@ -296,6 +311,7 @@ erDiagram
         TEXT descricao
         VARCHAR grau
         INTEGER duracao
+        VARCHAR unidade_duracao
         INTEGER carga_horaria
         BIGINT dono_id FK
         VARCHAR status
@@ -390,16 +406,78 @@ Como ler:
 
 ## Migrations
 
-As migrations ficam em `src/main/resources/db/migration`. A tabela referenciada deve existir antes da que a referencia. A V001 foi disponibilizada anteriormente; as demais referências abaixo seguem o histórico de implementação e precisam ser conferidas com os arquivos SQL atuais.
+As migrations ficam em `src/main/resources/db/migration`. A tabela referenciada deve existir antes da que a referencia.
 
 | Versão | Arquivo | O que cria ou altera |
 | --- | --- | --- |
 | V001 | `V001__identidade_acesso.sql` | usuario, usuario_papel, usuario_credencial, registro_pendente e administrador inicial |
-| V002 | `V002__criar_dominio_academico.sql` (histórico) | curso, disciplina, grade_curso, matricula, turma, enturmacao, planejamento |
-| V003 | Nome a confirmar | Status do curso, dono da disciplina e curso_permissao |
-| V004 | Nome a confirmar | Professor opcional em turma |
-| V005 | Nome a confirmar | Status da enturmação |
-| A confirmar | Migration de credenciais | tentativas_falhas e bloqueado_ate |
-| A confirmar | Migration da RN-01 | Unicidade de curso_id e disciplina_id, se aplicada |
+| V002 | `V002__criar_dominio_academico.sql` | curso, disciplina, grade_curso, matricula, turma, enturmacao e planejamento |
+| V003 | `V003__autorizacao_academica.sql` | status do curso, dono da disciplina e curso_permissao |
+| V004 | `V004__tornar_professor_turma_opcional.sql` | torna professor_id opcional em turma |
+| V005 | `V005__adicionar_status_enturmacao.sql` | adiciona o status da enturmação |
+| V006 | `V006__adicionar_unidade_duracao_curso.sql` | adiciona `curso.unidade_duracao`; registros anteriores recebem `MES` |
 
-A RN-07 requer alteração futura da estrutura caso ainda não tenha sido implementada. O enum `TipoOperacao` isolado não confirma uma migration de recuperação de senha.
+A autorização de turma é contextual e usa os relacionamentos já existentes (`dono_id`, `professor_id`, `enturmacao` e `matricula`). Esta alteração não cria entidade nem tabela `TurmaPermissao`; a tabela `CursoPermissao` existente continua sendo exclusiva das permissões delegadas em cursos.
+
+## Detalhamento das alterações de código
+
+As linhas abaixo referem-se à versão deste código nesta alteração. Os caminhos começam na raiz do repositório.
+
+### 1. Duração e carga horária do curso
+
+| Arquivo e linhas | O que foi feito | Como e por quê |
+| --- | --- | --- |
+| `api-curso-online/src/main/java/api/model/academico/EnumUnidadeDuracao.java:1-22` | Criado o enum `DIA`, `SEMANA`, `MES`, `ANO`, com conversão para horas. | Centraliza a convenção usada no cálculo: 24, 168, 720 e 8.760 horas por unidade. Mês e ano são aproximações fixas de 30 e 365 dias. |
+| `api-curso-online/src/main/java/api/model/academico/Curso.java:24-28,47-60,87-88,117-118` | Adicionado `unidadeDuracao` ao model, ao construtor e aos acessores. | O valor passa a fazer parte do estado persistido do curso, junto com `duracao` e `cargaHoraria`. |
+| `api-curso-online/src/main/java/api/dto/academico/curso/CursoRequest.java:19-21`; `CursoUpdateRequest.java:17-19`; `CursoResponse.java:11-13`; `CursoDetalheResponse.java:15-17` | Unidade obrigatória na criação, opcional no PATCH e presente nas duas respostas. | Mantém a unidade explícita no JSON de entrada e de saída; o PATCH aceita apenas os campos alterados. |
+| `api-curso-online/src/main/java/api/mapper/academico/CursoMapper.java:8-27` | Mapeamento da unidade entre DTO, entidade e resposta. | Evita perder o campo na criação, atualização ou leitura do curso. |
+| `api-curso-online/src/main/java/api/service/academico/CursoService.java:86-113,183-196` | RN-07 aplicada no POST e PATCH. No PATCH, o cálculo usa cada valor recebido ou o valor já salvo quando o campo não veio. | Impede que alterações parciais deixem carga horária incompatível. A violação lança `RegraDeNegocioException` e vira HTTP 400 pelo tratamento existente. |
+| `api-curso-online/src/main/resources/db/migration/V006__adicionar_unidade_duracao_curso.sql:1-7` | Criada a coluna não nula `curso.unidade_duracao`. Registros existentes recebem `MES` durante a migration; depois o default é removido. | Dá um valor inicial aos cursos antigos sem tornar a unidade opcional para novos cadastros. |
+
+### 2. Permissões de turma e consulta de colegas
+
+| Arquivo e linhas | O que foi feito | Como e por quê |
+| --- | --- | --- |
+| `api-curso-online/src/main/java/api/security/TurmaAuthorization.java:22-136` | Criadas as verificações contextuais de administrador, coordenador dono, professor responsável e aluno enturmado. | O professor só consulta a turma nos estados `PLANEJAMENTO` e `EM_ANDAMENTO`; o aluno só acessa turma em que tem enturmação não cancelada. Alterações ficam com administrador ou coordenador dono. |
+| `api-curso-online/src/main/java/api/repository/academico/TurmaRepository.java:26-74` | Adicionadas consultas paginadas de turmas por matrícula de aluno e por professor/datas. | Filtra as listagens no banco e limita as turmas visíveis aos vínculos e períodos descritos acima. |
+| `api-curso-online/src/main/java/api/service/academico/TurmaService.java:53-80,83-119,121-166` | Aplicadas as regras à listagem, consulta individual, criação, edição, remoção e vínculo de professor. A vinculação também exige que o usuário tenha o papel `PROFESSOR`. | O controller não é a única barreira: o service confere o usuário atual e a propriedade da turma. As consultas que falham usam a exceção de recurso não encontrado já tratada pela API. |
+| `api-curso-online/src/main/java/api/service/academico/EnturmacaoService.java:52-99` | A listagem completa fica para gestor e professor autorizado; o aluno consulta a própria enturmação e uma lista separada de colegas. | A resposta de colegas contém apenas o nome dos demais alunos, sem expor número ou dados da matrícula. |
+| `api-curso-online/src/main/java/api/service/academico/EnturmacaoService.java:102-138,141-158,201-310` | Protegidas a criação, as transições acadêmicas e a exclusão da enturmação com autorização contextual. | As operações que alteram registros exigem administrador ou coordenador dono; as regras de status e período continuam sendo verificadas antes de salvar. |
+| `api-curso-online/src/main/java/api/dto/academico/enturmacao/TurmaColegaResponse.java:1-3` | Criado DTO de colega com somente o nome. | Mantém a resposta mínima para a permissão concedida ao aluno. |
+| `api-curso-online/src/main/java/api/controller/academico/TurmaController.java:55-107,108-227`; `EnturmacaoController.java:59-118,208-228,230-421` | Revisadas as permissões das rotas de turma e enturmação e adicionada `GET /turmas/{idTurma}/alunos/colegas`. | As rotas de leitura aceitam os papéis previstos e o service verifica o vínculo concreto; rotas de alteração continuam restritas a gestores. |
+
+### 3. Início individual, em lote ou de todos os alunos
+
+| Arquivo e linhas | O que foi feito | Como e por quê |
+| --- | --- | --- |
+| `api-curso-online/src/main/java/api/dto/academico/enturmacao/IniciarEnturmacoesRequest.java:1-10` | Criado o DTO com uma lista opcional de IDs positivos. | Uma lista com IDs seleciona alunos; lista vazia inicia todos os alunos ainda elegíveis. |
+| `api-curso-online/src/main/java/api/repository/academico/EnturmacaoRepository.java:46-74` | Criadas consultas com bloqueio de escrita para selecionar os registros da turma. | O bloqueio evita que duas operações em lote alterem simultaneamente os mesmos registros. |
+| `api-curso-online/src/main/java/api/service/academico/EnturmacaoService.java:141-198` | Mantida a rota por aluno e adicionada a operação `iniciarEmLote`. | Confere a turma em andamento, a permissão do gestor, a existência de todos os IDs na mesma turma e o status `ENTURMADO` antes de alterar qualquer registro. A operação é transacional. |
+| `api-curso-online/src/main/java/api/controller/academico/EnturmacaoController.java:150-205` | Mantida `POST /turmas/{idTurma}/alunos/{idEnturmacao}/iniciar` e adicionada `POST /turmas/{idTurma}/alunos/iniciar`. | A resposta devolve a lista de enturmações alteradas; seleção inválida falha sem iniciar parcialmente. |
+
+Exemplos do corpo da rota em lote:
+
+```json
+{ "enturmacaoIds": [4, 5, 6] }
+```
+
+Para iniciar todos os que ainda estão `ENTURMADO`:
+
+```json
+{ "enturmacaoIds": [] }
+```
+
+### 4. Vínculos curriculares e regras de exclusão
+
+| Arquivo e linhas | O que foi feito | Como e por quê |
+| --- | --- | --- |
+| `api-curso-online/src/main/java/api/service/academico/EnturmacaoService.java:102-138` | Na criação da enturmação, conferido se a disciplina da turma pertence à grade do curso da matrícula e se o aluno já está na turma. | Evita vínculos acadêmicos incompatíveis e devolve erro de regra antes da restrição de unicidade do banco. |
+| `api-curso-online/src/main/java/api/service/academico/CursoService.java:115-137`; `TurmaRepository.java:76-84` | Exclusão do curso bloqueada se uma disciplina de sua grade estiver em turma, se ainda houver itens de grade ou se houver matrículas. | O vínculo entre curso e turma é indireto: `GradeCurso` e `Turma` apontam para a mesma `Disciplina`. A consulta detecta esse caso sem criar FK nova. |
+| `api-curso-online/src/main/java/api/service/academico/GradeCursoService.java:62-71`; `GradeCursoController.java:68-87` | Adicionada a consulta de um item específico em `GET /cursos/{idCurso}/grades/{idGrade}`. | O service verifica a visibilidade do curso e busca o item limitado ao curso informado, evitando retornar um item de outra grade. |
+| `api-curso-online/src/main/java/api/service/academico/GradeCursoService.java:104-158,192-200`; `TurmaRepository.java:76` | Exclusão da grade e troca da disciplina bloqueadas quando existe turma usando a disciplina. | A turma não referencia diretamente o item de grade; a checagem usa `disciplina_id`. |
+| `api-curso-online/src/main/java/api/service/academico/TurmaService.java:102-118`; `EnturmacaoRepository.java:35`; `PlanejamentoRepository.java:14-18` | Exclusão da turma bloqueada quando há enturmações ou planejamento. | Retorna erro de domínio antes de a FK impedir a exclusão no banco. |
+| `api-curso-online/src/main/java/api/service/academico/MatriculaService.java:109-126`; `EnturmacaoRepository.java:33` | Exclusão da matrícula bloqueada quando há qualquer enturmação, inclusive cancelada. | Preserva o histórico e evita violação da FK de `enturmacao`. |
+| `api-curso-online/src/main/java/api/service/academico/MatriculaService.java:72-78,126-145` | Consultas de aluno, curso ou matrícula inexistente passaram a lançar `RecursoNaoEncontradoException`. | Mantém os erros 404 no tratamento centralizado da API em vez de lançar exceções HTTP diretamente do service. |
+| `api-curso-online/src/main/java/api/controller/academico/CursoController.java:153-174`; `GradeCursoController.java:152-180`; `MatriculaController.java:164-186`; `TurmaController.java:163-183` | Documentadas as respostas HTTP 400 para exclusões bloqueadas. | As regras são erros de negócio tratados pelo `ApiExceptionHandler`, não falhas SQL expostas ao cliente. |
+
+Não apaguei itens da grade automaticamente ao excluir o curso. A rota de curso exige que os itens sejam removidos separadamente; se algum estiver ligado a uma turma, a própria rota da grade também rejeita a exclusão. Isso evita apagar histórico acadêmico em cascata.

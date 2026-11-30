@@ -20,4 +20,6 @@ public interface MatriculaRepository
             Long id,
             Long cursoId
     );
+
+    boolean existsByCursoId(Long cursoId);
 }

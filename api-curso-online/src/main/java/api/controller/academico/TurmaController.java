@@ -32,7 +32,6 @@ import org.springframework.web.bind.annotation.*;
     description = "Planejamento e gerenciamento das turmas acadêmicas"
 )
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
 @ApiResponses({
     @ApiResponse(
         responseCode = "401",
@@ -54,6 +53,7 @@ public class TurmaController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR', 'PROFESSOR', 'ALUNO')")
     @Operation(
         summary = "Listar turmas",
         description = """
@@ -61,6 +61,8 @@ public class TurmaController {
 
             Administradores visualizam todas as turmas.
             Coordenadores visualizam as próprias turmas.
+            Professores visualizam suas turmas em planejamento ou em andamento.
+            Alunos visualizam as turmas em que possuem enturmação ativa.
             """
     )
     @ApiResponse(
@@ -80,6 +82,7 @@ public class TurmaController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR', 'PROFESSOR', 'ALUNO')")
     @Operation(
         summary = "Consultar turma",
         description = """
@@ -103,6 +106,7 @@ public class TurmaController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
     @Operation(
         summary = "Cadastrar turma",
         description = """
@@ -128,6 +132,7 @@ public class TurmaController {
     }
 
     @PatchMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
     @Operation(
         summary = "Atualizar turma",
         description = """
@@ -156,12 +161,14 @@ public class TurmaController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
     @Operation(
         summary = "Remover turma",
         description = "Remove uma turma quando não existem vínculos impeditivos."
     )
     @ApiResponses({
         @ApiResponse(responseCode = "204", description = "Turma removida", content = @Content),
+        @ApiResponse(responseCode = "400", description = "Turma possui enturmações ou planejamento", content = @Content),
         @ApiResponse(responseCode = "404", description = "Turma não encontrada", content = @Content)
     })
     public ResponseEntity<Void> remover(
@@ -176,6 +183,7 @@ public class TurmaController {
     }
 
     @PutMapping("/{id}/professor")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
     @Operation(
         summary = "Vincular professor à turma",
         description = """
@@ -204,6 +212,7 @@ public class TurmaController {
     }
 
     @DeleteMapping("/{id}/professor")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
     @Operation(
         summary = "Desvincular professor da turma",
         description = """

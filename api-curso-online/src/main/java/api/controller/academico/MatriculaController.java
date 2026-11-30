@@ -168,6 +168,7 @@ public class MatriculaController {
     )
     @ApiResponses({
         @ApiResponse(responseCode = "204", description = "Matrícula removida", content = @Content),
+        @ApiResponse(responseCode = "400", description = "Matrícula ainda possui enturmações", content = @Content),
         @ApiResponse(responseCode = "404", description = "Matrícula não encontrada", content = @Content)
     })
     public ResponseEntity<Void> remover(

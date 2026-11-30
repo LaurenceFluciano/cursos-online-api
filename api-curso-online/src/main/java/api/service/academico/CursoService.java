@@ -20,17 +20,23 @@ public class CursoService {
 
     private final CursoRepository repository;
     private final GradeCursoRepository grades;
+    private final MatriculaRepository matriculas;
+    private final TurmaRepository turmas;
     private final UsuarioAtual usuarioAtual;
     private final CursoAuthorization authorization;
 
     public CursoService(
-        CursoRepository repository, 
+        CursoRepository repository,
         GradeCursoRepository grades,
-        UsuarioAtual usuarioAtual, 
+        MatriculaRepository matriculas,
+        TurmaRepository turmas,
+        UsuarioAtual usuarioAtual,
         CursoAuthorization authorization
     ) {
         this.repository = repository;
         this.grades = grades;
+        this.matriculas = matriculas;
+        this.turmas = turmas;
         this.usuarioAtual = usuarioAtual;
         this.authorization = authorization;
     }
@@ -80,18 +86,54 @@ public class CursoService {
     public CursoResponse cadastrar(CursoRequest request) {
         Usuario usuario = usuarioAtual.obter();
         authorization.exigirGestor(usuario);
-        return CursoMapper.toResponse(repository.save(CursoMapper.toEntity(request, usuario)));
+        exigirCargaHorariaCompativel(
+                request.duracao(),
+                request.unidadeDuracao(),
+                request.cargaHoraria()
+        );
+        return CursoMapper.toResponse(
+                repository.save(CursoMapper.toEntity(request, usuario))
+        );
     }
 
     @Transactional
     public CursoResponse atualizar(Long id, CursoUpdateRequest request) {
         Curso curso = buscarParaAlteracao(id, TipoPermissaoCurso.EDITAR_CURSO);
+        exigirCargaHorariaCompativel(
+                request.duracao() != null ? request.duracao() : curso.getDuracao(),
+                request.unidadeDuracao() != null
+                        ? request.unidadeDuracao()
+                        : curso.getUnidadeDuracao(),
+                request.cargaHoraria() != null
+                        ? request.cargaHoraria()
+                        : curso.getCargaHoraria()
+        );
         return CursoMapper.toResponse(repository.save(CursoMapper.toUpdate(curso, request)));
     }
 
     @Transactional
-    public void remover(Long id) { 
-        repository.delete(buscarParaAlteracao(id, TipoPermissaoCurso.REMOVER)); 
+    public void remover(Long id) {
+        Curso curso = buscarParaAlteracao(id, TipoPermissaoCurso.REMOVER);
+
+        if (turmas.contarTurmasVinculadasAoCurso(id) > 0) {
+            throw new RegraDeNegocioException(
+                    "O curso não pode ser removido enquanto uma de suas disciplinas "
+                    + "estiver vinculada a uma turma existente."
+            );
+        }
+        if (grades.existsByCursoId(id)) {
+            throw new RegraDeNegocioException(
+                    "O curso não pode ser removido enquanto possuir itens na grade. "
+                    + "Remova cada item pela rota da grade curricular."
+            );
+        }
+        if (matriculas.existsByCursoId(id)) {
+            throw new RegraDeNegocioException(
+                    "O curso não pode ser removido enquanto possuir matrículas."
+            );
+        }
+
+        repository.delete(curso);
     }
 
     @Transactional
@@ -138,6 +180,20 @@ public class CursoService {
 
     // Métodos auxiliares
 
+    private void exigirCargaHorariaCompativel(
+            Integer duracao,
+            EnumUnidadeDuracao unidadeDuracao,
+            Integer cargaHoraria
+    ) {
+        long limiteDeHoras = unidadeDuracao.converterParaHoras(duracao);
+        if (cargaHoraria > limiteDeHoras) {
+            throw new RegraDeNegocioException(
+                    "A carga horária não pode ultrapassar "
+                    + limiteDeHoras
+                    + " horas correspondentes à duração informada."
+            );
+        }
+    }
 
     private Curso buscarParaAlteracao(Long id, TipoPermissaoCurso permissao) {
         Usuario usuario = usuarioAtual.obter();
