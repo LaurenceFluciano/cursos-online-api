@@ -41,6 +41,7 @@ import org.springframework.http.HttpHeaders;
 
 import api.security.CredenciaisInvalidasException;
 import api.security.ContaBloqueadaException;
+import api.service.acesso.LimiteTentativasOperacaoException;
 
 // Trata exceções de qualquer controller da API, num único lugar.
 //
@@ -79,6 +80,34 @@ public class ApiExceptionHandler {
                 0,
                 restante.toSeconds()
                     + (restante.getNano() > 0 ? 1 : 0)
+        );
+
+        ResponseEntity<ErroDTO> resposta = responder(
+                HttpStatus.TOO_MANY_REQUESTS,
+                e.getMessage(),
+                request,
+                List.of()
+        );
+
+        return ResponseEntity
+                .status(resposta.getStatusCode())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(segundos))
+                .body(resposta.getBody());
+    }
+
+    @ExceptionHandler(LimiteTentativasOperacaoException.class)
+    public ResponseEntity<ErroDTO> tratarLimiteTentativasOperacao(
+            LimiteTentativasOperacaoException e,
+            HttpServletRequest request
+    ) {
+        Duration restante = Duration.between(
+                relogio.instant(),
+                e.getTentarNovamenteEm()
+        );
+        long segundos = Math.max(
+                0,
+                restante.toSeconds()
+                        + (restante.getNano() > 0 ? 1 : 0)
         );
 
         ResponseEntity<ErroDTO> resposta = responder(

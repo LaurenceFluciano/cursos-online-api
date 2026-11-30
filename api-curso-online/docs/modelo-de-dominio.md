@@ -48,22 +48,42 @@ Credencial de acesso com chave primária compartilhada com o usuário.
 
 
 
-### RegistroPendente
+### OperacaoPendente
 
-Tabela: `registro_pendente`.
+Tabela: `operacao_pendente`.
 
-Solicitação de criação/ativação de conta, antes da confirmação do e-mail.
+Operação pendente associada a um usuário, como criação de conta ou recuperação de senha.
 
 | Atributo | Tipo Java | Coluna | Obrigatório | Regra |
 | --- | --- | --- | --- | --- |
-| `id` | `Long` | `usuario_id` | sim | PK e FK para usuario, via @MapsId |
-| `usuario` | `Usuario` | `usuario_id` | sim | Relacionamento 1:1 |
-| `senhaHash` | `String` | `senha_hash` | sim | Hash da senha da solicitação |
-| `codigoHash` | `String` | `codigo_hash` | sim | Hash do código de verificação |
+| `id` | `Long` | `id` | sim | PK gerada pelo banco |
+| `usuario` | `Usuario` | `usuario_id` | sim | Relacionamento N:1 |
+| `tipoOperacao` | `TipoOperacao` | `tipo_operacao` | sim | `CRIACAO_CONTA` ou `RECUPERACAO_SENHA` |
+| `senhaHash` | `String` | `senha_hash` | não | Hash de senha, quando aplicável |
+| `codigoHash` | `String` | `codigo_hash` | não | Hash do código ainda válido |
 | `expiraEm` | `Instant` | `expira_em` | sim | Expiração da solicitação |
 | `tentativas` | `Integer` | `tentativas` | sim | Inicialmente 0 |
+| `tentativasDesde` | `Instant` | `tentativas_desde` | não | Início da janela de tentativas |
+| `enviosCodigo` | `Integer` | `envios_codigo` | sim | Envios de código na janela atual |
+| `enviosDesde` | `Instant` | `envios_desde` | não | Início da janela de envios |
+| `ultimoEnvioEm` | `Instant` | `ultimo_envio_em` | não | Limita a frequência de reenvio |
+| `concluidoEm` | `Instant` | `concluido_em` | não | Instante de conclusão da operação |
 
-O enum `TipoOperacao` contém `CRIACAO_CONTA` e `RECUPERACAO_SENHA`, mas não está mapeado na entidade enviada. A generalização para operações pendentes não é representada como existente.
+O enum `TipoOperacao` contém `CRIACAO_CONTA` e `RECUPERACAO_SENHA` e é persistido como texto.
+
+Ao concluir uma operação, os hashes de código e senha são limpos. O índice parcial `uk_operacao_pendente_ativa` garante uma operação não concluída por usuário e tipo.
+
+### AvisoSegurancaEnvio
+
+Tabela: `aviso_seguranca_envio`.
+
+Histórico de avisos de segurança enviados a contas ativas, usado para limitar a frequência das notificações.
+
+| Atributo | Tipo Java | Coluna | Obrigatório | Regra |
+| --- | --- | --- | --- | --- |
+| `id` | `Long` | `id` | sim | PK gerada pelo banco |
+| `usuario` | `Usuario` | `usuario_id` | sim | Relacionamento N:1 |
+| `enviadoEm` | `Instant` | `enviado_em` | sim | Instante do envio |
 
 ### Curso
 
@@ -247,7 +267,8 @@ Planejamento acadêmico de uma turma, elaborado pelo professor responsável.
 | --- | --- | --- | --- | --- |
 | Usuario.papeis | Usuario | N:1 | `usuario_papel.usuario_id` referencia `usuario(id)` | @ElementCollection / @CollectionTable em Usuario |
 | UsuarioCredencial | Usuario | 1:1 | `usuario_credencial.usuario_id` referencia `usuario(id)` | @OneToOne / @MapsId |
-| RegistroPendente | Usuario | 1:1 | `registro_pendente.usuario_id` referencia `usuario(id)` | @OneToOne / @MapsId |
+| OperacaoPendente | Usuario | N:1 | `operacao_pendente.usuario_id` referencia `usuario(id)` | @ManyToOne |
+| AvisoSegurancaEnvio | Usuario | N:1 | `aviso_seguranca_envio.usuario_id` referencia `usuario(id)` | @ManyToOne |
 | Curso | Usuario | N:1 | `curso.dono_id` referencia `usuario(id)` | @ManyToOne |
 | Disciplina | Usuario | N:1 | `disciplina.dono_id` referencia `usuario(id)` | @ManyToOne |
 | GradeCurso | Curso | N:1 | `grade_curso.curso_id` referencia `curso(id)` | @ManyToOne |
@@ -283,12 +304,20 @@ erDiagram
         INTEGER tentativas_falhas
         TIMESTAMPTZ bloqueado_ate
     }
-    registro_pendente {
-        BIGINT usuario_id PK, FK
+    operacao_pendente {
+        BIGINT id PK
+        BIGINT usuario_id FK
+        VARCHAR tipo_operacao
         VARCHAR senha_hash
         VARCHAR codigo_hash
         TIMESTAMPTZ expira_em
         INTEGER tentativas
+        TIMESTAMPTZ concluido_em
+    }
+    aviso_seguranca_envio {
+        BIGINT id PK
+        BIGINT usuario_id FK
+        TIMESTAMPTZ enviado_em
     }
     curso {
         BIGINT id PK
@@ -361,7 +390,8 @@ erDiagram
     }
     usuario ||--o{ usuario_papel : "usuario_id"
     usuario ||--o| usuario_credencial : "usuario_id"
-    usuario ||--o| registro_pendente : "usuario_id"
+    usuario ||--o{ operacao_pendente : "usuario_id"
+    usuario ||--o{ aviso_seguranca_envio : "usuario_id"
     usuario ||--o{ curso : "dono_id"
     usuario ||--o{ disciplina : "dono_id"
     curso ||--o{ grade_curso : "curso_id"
@@ -394,12 +424,14 @@ As migrations ficam em `src/main/resources/db/migration`. A tabela referenciada 
 
 | Versão | Arquivo | O que cria ou altera |
 | --- | --- | --- |
-| V001 | `V001__identidade_acesso.sql` | usuario, usuario_papel, usuario_credencial, registro_pendente e administrador inicial |
+| V001 | `V001__identidade_acesso.sql` | usuario, usuario_papel, usuario_credencial e registro_pendente (renomeada na V006) |
 | V002 | `V002__criar_dominio_academico.sql` (histórico) | curso, disciplina, grade_curso, matricula, turma, enturmacao, planejamento |
 | V003 | Nome a confirmar | Status do curso, dono da disciplina e curso_permissao |
 | V004 | Nome a confirmar | Professor opcional em turma |
 | V005 | Nome a confirmar | Status da enturmação |
+| V006 | `V006__generalizar_operacao_pendente.sql` | operacao_pendente, tipos de operação e ID próprio |
+| V007 | `V007__seguranca_operacoes_pendentes.sql` | unicidade de operação ativa, limites de código e avisos de segurança |
 | A confirmar | Migration de credenciais | tentativas_falhas e bloqueado_ate |
 | A confirmar | Migration da RN-01 | Unicidade de curso_id e disciplina_id, se aplicada |
 
-A RN-07 requer alteração futura da estrutura caso ainda não tenha sido implementada. O enum `TipoOperacao` isolado não confirma uma migration de recuperação de senha.
+O schema suporta `RECUPERACAO_SENHA`; os endpoints e as regras do fluxo de redefinição de senha ainda precisam ser implementados.

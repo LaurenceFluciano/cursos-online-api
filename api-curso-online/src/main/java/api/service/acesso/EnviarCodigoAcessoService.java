@@ -30,4 +30,20 @@ class EnviarCodigoAcessoService {
                 """.formatted(codigo)
         );
     }
+
+    void enviarAvisoSeguranca(String email) {
+        sender.send(
+                email,
+                "EduBeans - Aviso de segurança",
+                """
+                Olá!
+
+                Recebemos uma solicitação relacionada ao acesso desta conta.
+                Se você não fez essa solicitação, recomendamos alterar sua
+                senha e entrar em contato com o suporte.
+
+                Equipe EduBeans.
+                """
+        );
+    }
 }

@@ -22,7 +22,8 @@ import api.dto.acesso.ResendVerificationRequest;
 import api.dto.acesso.VerifyEmailRequest;
 import api.mapper.acesso.AuthMapper;
 import api.mapper.acesso.UsuarioCredencialMapper;
-import api.model.acesso.RegistroPendente;
+import api.model.acesso.OperacaoPendente;
+import api.model.acesso.TipoOperacao;
 import api.model.acesso.UsuarioCredencial;
 import api.model.identidade.Usuario;
 import api.repository.identidade.UsuarioRepository;
@@ -68,7 +69,8 @@ public class AuthService {
 
         private final UsuarioRepository usuarioRepository;
         private final UsuarioCredencialService credencialService;
-        private final RegistroPendenteService registroPendenteService;
+        private final OperacaoPendenteService operacaoPendenteService;
+        private final AvisoSegurancaService avisoSegurancaService;
         private final EnviarCodigoAcessoService enviarCodigoAcessoService;
         private final PasswordEncoder passwordEncoder;
         private final TokenService tokenService;
@@ -76,11 +78,17 @@ public class AuthService {
         private final int maxTentativas;
         private final Duration bloqueio;
         private final String hashFalso;
+        private final int maxTentativasOperacao;
+        private final Duration janelaTentativasOperacao;
+        private final int maxEnviosCodigo;
+        private final Duration janelaEnviosCodigo;
+        private final Duration intervaloMinimoEnvioCodigo;
 
         public AuthService(
                 UsuarioRepository usuarioRepository,
                 UsuarioCredencialService credencialService,
-                RegistroPendenteService registroPendenteService,
+                OperacaoPendenteService operacaoPendenteService,
+                AvisoSegurancaService avisoSegurancaService,
                 EnviarCodigoAcessoService enviarCodigoAcessoService,
                 PasswordEncoder passwordEncoder,
                 TokenService tokenService,
@@ -90,11 +98,27 @@ public class AuthService {
                 int maxTentativas,
 
                 @Value("${seguranca.login.bloqueio:15m}")
-                Duration bloqueio
+                Duration bloqueio,
+
+                @Value("${seguranca.operacao.max-tentativas:5}")
+                int maxTentativasOperacao,
+
+                @Value("${seguranca.operacao.janela-tentativas:15m}")
+                Duration janelaTentativasOperacao,
+
+                @Value("${seguranca.operacao.max-envios:5}")
+                int maxEnviosCodigo,
+
+                @Value("${seguranca.operacao.janela-envios:24h}")
+                Duration janelaEnviosCodigo,
+
+                @Value("${seguranca.operacao.intervalo-minimo-envio:1m}")
+                Duration intervaloMinimoEnvioCodigo
         ) {
                 this.usuarioRepository = usuarioRepository;
                 this.credencialService = credencialService;
-                this.registroPendenteService = registroPendenteService;
+                this.operacaoPendenteService = operacaoPendenteService;
+                this.avisoSegurancaService = avisoSegurancaService;
                 this.enviarCodigoAcessoService = enviarCodigoAcessoService;
                 this.passwordEncoder = passwordEncoder;
 
@@ -103,6 +127,12 @@ public class AuthService {
 
                 this.maxTentativas = maxTentativas;
                 this.bloqueio = bloqueio;
+                this.maxTentativasOperacao = maxTentativasOperacao;
+                this.janelaTentativasOperacao = janelaTentativasOperacao;
+                this.maxEnviosCodigo = maxEnviosCodigo;
+                this.janelaEnviosCodigo = janelaEnviosCodigo;
+                this.intervaloMinimoEnvioCodigo =
+                        intervaloMinimoEnvioCodigo;
 
                 this.hashFalso = passwordEncoder.encode(
                         "senha-que-nao-existe"
@@ -116,115 +146,158 @@ public class AuthService {
 
                 String email = normalizarEmail(request.email());
 
-                validarSenha(request.senha(), email);
-
                 MensagemResponse response = new MensagemResponse(
-                        "Caso seja possível realizar o cadastro, "
-                        + "um código de verificação será enviado."
+                        "Caso seja possível prosseguir, "
+                        + "você receberá instruções por e-mail."
                 );
 
                 Usuario usuario = usuarioRepository
-                        .findByEmail(email)
-                        .orElseGet(() -> usuarioRepository.save(
-                                new Usuario(
-                                        request.nome().trim(),
-                                        email
-                                )
-                        ));
+                        .buscarPorEmailParaAtualizacao(email)
+                        .orElse(null);
 
-                if (credencialService.existe(usuario.getId())) {
-                return response;
+                if (usuario != null && credencialService.existe(usuario.getId())) {
+                        avisoSegurancaService.enviarSePermitido(usuario);
+                        return response;
                 }
 
-                String codigo = gerarCodigo();
+                validarSenha(request.senha(), email);
 
+                if (usuario == null) {
+                        usuarioRepository.inserirSeNaoExistir(
+                                request.nome().trim(),
+                                email
+                        );
+                        usuario = usuarioRepository
+                                .buscarPorEmailParaAtualizacao(email)
+                                .orElseThrow(() -> new IllegalStateException(
+                                        "Usuario inserido nao foi encontrado."
+                                ));
+                }
+
+                if (credencialService.existe(usuario.getId())) {
+                        avisoSegurancaService.enviarSePermitido(usuario);
+                        return response;
+                }
+
+                String codigoAnterior = operacaoPendenteService
+                        .buscarAtivaPorUsuarioId(
+                                usuario.getId(),
+                                TipoOperacao.CRIACAO_CONTA
+                        )
+                        .map(OperacaoPendente::getCodigoHash)
+                        .orElse(null);
+                String codigo = gerarCodigoDiferente(codigoAnterior);
                 String senhaHash = passwordEncoder.encode(request.senha());
-
                 String codigoHash = passwordEncoder.encode(codigo);
+                Instant agora = relogio.instant();
+                Instant expiraEm = agora.plus(TEMPO_EXPIRACAO);
 
-                Instant expiraEm = Instant.now().plus(TEMPO_EXPIRACAO);
-
-                registroPendenteService.cadastrar(
-                        usuario.getId(),
+                boolean enviado = operacaoPendenteService
+                        .cadastrarOuAtualizarCodigo(
+                        usuario,
+                        TipoOperacao.CRIACAO_CONTA,
                         senhaHash,
                         codigoHash,
-                        expiraEm
+                        expiraEm,
+                        agora,
+                        maxEnviosCodigo,
+                        janelaEnviosCodigo,
+                        intervaloMinimoEnvioCodigo
                 );
 
-                enviarCodigoAcessoService.enviar(
-                        usuario.getEmail(),
-                        codigo
-                );
+                if (enviado) {
+                        enviarCodigoAcessoService.enviar(
+                                usuario.getEmail(),
+                                codigo
+                        );
+                }
 
                 return response;
         }
 
 
-        @Transactional
+        @Transactional(
+                noRollbackFor = {
+                        VerificacaoOperacaoInvalidaException.class,
+                        LimiteTentativasOperacaoException.class
+                }
+        )
         public MensagemResponse verifyEmail(VerifyEmailRequest request) {
 
                 String email = normalizarEmail(request.email());
 
-                Usuario usuario = usuarioRepository.findByEmail(email)
-                        .orElseThrow(() -> new RegraDeNegocioException(
-                                "Solicitação de cadastro inválida."
-                        ));
+                Usuario usuario = usuarioRepository
+                        .buscarPorEmailParaAtualizacao(email)
+                        .orElseThrow(VerificacaoOperacaoInvalidaException::new);
 
                 if (credencialService.existe(usuario.getId())) {
-                        throw new RegraDeNegocioException(
-                                "Solicitação de cadastro inválida."
+                        throw new VerificacaoOperacaoInvalidaException();
+                }
+
+                OperacaoPendente operacao = operacaoPendenteService
+                        .buscarAtivaPorUsuarioId(
+                                usuario.getId(),
+                                TipoOperacao.CRIACAO_CONTA
+                        )
+                        .orElseThrow(VerificacaoOperacaoInvalidaException::new);
+
+                Instant agora = relogio.instant();
+
+                if (!operacao.prepararTentativa(
+                        agora,
+                        janelaTentativasOperacao,
+                        maxTentativasOperacao
+                )) {
+                        throw new LimiteTentativasOperacaoException(
+                                operacao.getTentativasDesde()
+                                        .plus(janelaTentativasOperacao)
                         );
                 }
 
-                RegistroPendente registro = registroPendenteService
-                        .buscarPorId(usuario.getId());
+                if (!codigoValido(operacao, request, agora)) {
+                        operacao.registrarFalhaVerificacao();
+                        operacaoPendenteService.salvar(operacao);
+                        throw new VerificacaoOperacaoInvalidaException();
+                }
 
-                validarRegistroPendente(registro, request);
-
-                criarConta(registro);
+                criarConta(operacao, agora);
 
                 return new MensagemResponse("Conta criada com sucesso.");
         }
 
 
-        private void criarConta(RegistroPendente registro) {
+        private void criarConta(OperacaoPendente operacao, Instant agora) {
 
                 credencialService.salvar(
-                        UsuarioCredencialMapper.toEntity(registro)
+                        UsuarioCredencialMapper.toEntity(operacao)
                 );
 
-                registroPendenteService.remover(registro.getId());
+                operacaoPendenteService.concluir(operacao, agora);
         }
 
 
-        private void validarRegistroPendente(
-                RegistroPendente registro,
-                VerifyEmailRequest request
+        private boolean codigoValido(
+                OperacaoPendente operacao,
+                VerifyEmailRequest request,
+                Instant agora
         ) {
-
-                if (!Instant.now().isBefore(registro.getExpiraEm())) {
-                        throw new RegraDeNegocioException(
-                                "O código de verificação expirou."
-                        );
+                if (operacao.getCodigoHash() == null
+                        || !agora.isBefore(operacao.getExpiraEm())) {
+                        return false;
                 }
 
                 if (!passwordEncoder.matches(
-                        request.codigo(),
-                        registro.getCodigoHash()
+                                request.codigo(),
+                                operacao.getCodigoHash()
                 )) {
-                        throw new RegraDeNegocioException(
-                                "Código de verificação inválido."
-                        );
+                        return false;
                 }
 
-                if (!passwordEncoder.matches(
-                        request.senha(),
-                        registro.getSenhaHash()
-                )) {
-                        throw new RegraDeNegocioException(
-                                "A senha não corresponde à solicitação de cadastro."
+                return operacao.getSenhaHash() != null
+                        && passwordEncoder.matches(
+                                request.senha(),
+                                operacao.getSenhaHash()
                         );
-                }
         }
 
         @Transactional
@@ -234,12 +307,12 @@ public class AuthService {
                 String email = normalizarEmail(request.email());
 
                 MensagemResponse response = new MensagemResponse(
-                        "Caso exista uma solicitação pendente, "
-                        + "um novo código de verificação será enviado."
+                        "Caso seja possível prosseguir, "
+                        + "você receberá instruções por e-mail."
                 );
 
                 Usuario usuario = usuarioRepository
-                        .findByEmail(email)
+                        .buscarPorEmailParaAtualizacao(email)
                         .orElse(null);
 
                 if (usuario == null) {
@@ -247,30 +320,48 @@ public class AuthService {
                 }
 
                 if (credencialService.existe(usuario.getId())) {
+                        avisoSegurancaService.enviarSePermitido(usuario);
                         return response;
                 }
 
-                if (!registroPendenteService.existe(usuario.getId())) {
-                        return response;
-                }
-
-                String codigo = gerarCodigo();
-
-                String codigoHash = passwordEncoder.encode(codigo);
-
-                Instant expiraEm = Instant.now().plus(TEMPO_EXPIRACAO);
-
-                registroPendenteService.atualizar(
+                if (!operacaoPendenteService.existe(
                         usuario.getId(),
+                        TipoOperacao.CRIACAO_CONTA
+                )) {
+                        return response;
+                }
+
+                String codigoAnterior = operacaoPendenteService
+                        .buscarAtivaPorUsuarioId(
+                                usuario.getId(),
+                                TipoOperacao.CRIACAO_CONTA
+                        )
+                        .map(OperacaoPendente::getCodigoHash)
+                        .orElse(null);
+                String codigo = gerarCodigoDiferente(codigoAnterior);
+                String codigoHash = passwordEncoder.encode(codigo);
+                Instant agora = relogio.instant();
+                Instant expiraEm = agora.plus(TEMPO_EXPIRACAO);
+
+                boolean enviado = operacaoPendenteService
+                        .cadastrarOuAtualizarCodigo(
+                        usuario,
+                        TipoOperacao.CRIACAO_CONTA,
+                        null,
                         codigoHash,
                         expiraEm,
-                        0
+                        agora,
+                        maxEnviosCodigo,
+                        janelaEnviosCodigo,
+                        intervaloMinimoEnvioCodigo
                 );
 
-                enviarCodigoAcessoService.enviar(
-                        usuario.getEmail(),
-                        codigo
-                );
+                if (enviado) {
+                        enviarCodigoAcessoService.enviar(
+                                usuario.getEmail(),
+                                codigo
+                        );
+                }
 
                 return response;
         }
@@ -378,6 +469,18 @@ public class AuthService {
                         "%06d",
                         RANDOM.nextInt(1_000_000)
                 );
+        }
+
+        private String gerarCodigoDiferente(String codigoHashAnterior) {
+                String codigo;
+                do {
+                        codigo = gerarCodigo();
+                } while (codigoHashAnterior != null
+                        && passwordEncoder.matches(
+                                codigo,
+                                codigoHashAnterior
+                        ));
+                return codigo;
         }
 
         private static String normalizarEmail(String email) {

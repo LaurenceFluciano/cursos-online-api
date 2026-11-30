@@ -31,9 +31,9 @@ public class AuthController {
     @Operation(
         summary = "Requisitar criação de conta",
         description = """
-            Solicita a criação ou ativação de uma conta.
-            O acesso somente será concedido após a confirmação
-            do código enviado ao endereço de e-mail informado.
+            Solicita a criação ou ativação de uma conta. A resposta é genérica
+            e aceita para não revelar se o endereço já possui acesso ativo.
+            O código só é enviado quando os limites de segurança permitem.
             """
     )
     @ApiResponses({
@@ -44,10 +44,6 @@ public class AuthController {
         @ApiResponse(
             responseCode = "400",
             description = "Dados inválidos ou senha insegura"
-        ),
-        @ApiResponse(
-            responseCode = "429",
-            description = "Limite de solicitações excedido"
         )
     })
     public ResponseEntity<MensagemResponse> requisitarCriacaoConta(
@@ -89,7 +85,11 @@ public class AuthController {
     @PostMapping("/resend-verification")
     @Operation(
         summary = "Reenviar código de verificação",
-        description = "Solicita o reenvio do código para um registro pendente."
+        description = """
+            Solicita o reenvio do código. A resposta é genérica e aceita;
+            envios acima dos limites são suprimidos sem invalidar um código
+            que ainda esteja válido.
+            """
     )
     @ApiResponses({
         @ApiResponse(
@@ -99,10 +99,6 @@ public class AuthController {
         @ApiResponse(
             responseCode = "400",
             description = "Dados inválidos"
-        ),
-        @ApiResponse(
-            responseCode = "429",
-            description = "Limite de solicitações excedido"
         )
     })
     public ResponseEntity<MensagemResponse> resendVerification(

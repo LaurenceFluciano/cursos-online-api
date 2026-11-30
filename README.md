@@ -117,7 +117,8 @@ Cursos nascem em planejamento. Cursos publicados e suas grades ficam visíveis a
 |---|---|---|---|---|---|---|---|
 | Usuario | V001 (identidade) | `Usuario`, implementada | `UsuarioRepository` | `UsuarioRequest`, `UsuarioUpdateRequest`, `UsuarioResponse` | Conversão de usuário | `UsuarioService` | `UsuarioController` |
 | UsuarioCredencial | V001 | `UsuarioCredencial` | `UsuarioCredencialRepository` | DTOs de autenticação | `UsuarioCredencialMapper` | `AuthService` | `AuthController` |
-| RegistroPendente | V001 | `RegistroPendente` | `RegistroPendenteRepository` | `RegisterRequest`, `VerifyEmailRequest`, `ResendVerificationRequest` | Conversão interna | `AuthService` | `AuthController` |
+| OperacaoPendente | V006 | `OperacaoPendente` | `OperacaoPendenteRepository` | `RegisterRequest`, `VerifyEmailRequest`, `ResendVerificationRequest` | Conversão interna | `AuthService` | `AuthController` |
+| AvisoSegurancaEnvio | V007 | `AvisoSegurancaEnvio` | `AvisoSegurancaEnvioRepository` | Interno | — | `AvisoSegurancaService` | `AuthController` |
 | Curso | V002 | `Curso` | `CursoRepository` | `CursoRequest`, `CursoUpdateRequest`, `CursoResponse`, `CursoDetalheResponse`, `CursoDonoResponse` | `CursoMapper` | `CursoService` | `CursoController` |
 | Disciplina | V002 | `Disciplina` | `DisciplinaRepository` | `DisciplinaRequest`, `DisciplinaUpdateRequest`, `DisciplinaResponse` | `DisciplinaMapper` | `DisciplinaService` | `DisciplinaController` |
 | GradeCurso | V002 | `GradeCurso` | `GradeCursoRepository` | `GradeCursoRequest`, `GradeCursoUpdateRequest`, `GradeCursoResponse` | `GradeCursoMapper` | `GradeCursoService` | `GradeCursoController` |
@@ -135,7 +136,8 @@ Classes compartilhadas: `PageResponse` e `PageMapper` (paginação), `ErroDTO`, 
 |---|---|---|
 | **Usuario** | Identidade de uma pessoa na plataforma, com papéis institucionais | Possui papéis, credencial e registros de ativação; pode ser aluno, professor, coordenador ou administrador |
 | **UsuarioCredencial** | Credencial de acesso e controle de tentativas de autenticação | Usuario (1:1) |
-| **RegistroPendente** | Solicitação de ativação de acesso e verificação de e-mail | Usuario (1:1 no modelo inicial) |
+| **OperacaoPendente** | Solicitação de criação de conta ou recuperação de senha | Usuario (N:1) |
+| **AvisoSegurancaEnvio** | Registro de avisos de segurança enviados para limitar a frequência | Usuario (N:1) |
 | **Curso** | Formação acadêmica oferecida pela instituição | Usuario responsável (N:1), GradeCurso, Matricula e CursoPermissao (1:N) |
 | **Disciplina** | Componente curricular reutilizável | Usuario responsável (N:1), GradeCurso e Turma (1:N) |
 | **GradeCurso** | Composição curricular, fase e carga horária da disciplina no curso | Curso e Disciplina (N:1) |
