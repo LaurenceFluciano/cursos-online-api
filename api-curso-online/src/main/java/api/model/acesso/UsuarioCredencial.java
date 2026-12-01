@@ -33,6 +33,9 @@ public class UsuarioCredencial {
     @Column(name = "bloqueado_ate")
     private Instant bloqueadoAte;
 
+    @Column(name = "versao_token", nullable = false)
+    private Integer versaoToken = 0;
+
     protected UsuarioCredencial() 
     { }
 
@@ -87,6 +90,16 @@ public class UsuarioCredencial {
     public void registrarSucesso() {
         this.tentativasFalhas = 0;
         this.bloqueadoAte = null;
+    }
+
+    public void alterarSenha(String senhaHash) {
+        this.senhaHash = senhaHash;
+        registrarSucesso();
+        this.versaoToken++;
+    }
+
+    public Integer getVersaoToken() {
+        return versaoToken;
     }
 
     public Integer getTentativasFalhas() {

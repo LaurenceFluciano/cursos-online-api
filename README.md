@@ -125,6 +125,10 @@ Cursos nascem em planejamento. Cursos publicados e suas grades ficam visíveis a
 |---|---|---|---|---|---|---|---|
 | Usuario | V001 (identidade) | `Usuario`, implementada | `UsuarioRepository` | `UsuarioRequest`, `UsuarioUpdateRequest`, `UsuarioResponse` | Conversão de usuário | `UsuarioService` | `UsuarioController` |
 | UsuarioCredencial | V001 | `UsuarioCredencial` | `UsuarioCredencialRepository` | DTOs de autenticação | `UsuarioCredencialMapper` | `AuthService` | `AuthController` |
+| OperacaoPendente | V006 | `OperacaoPendente` | `OperacaoPendenteRepository` | `RegisterRequest`, `VerifyEmailRequest`, `ResendVerificationRequest` | Conversão interna | `AuthService` | `AuthController` |
+| AvisoSegurancaEnvio | V007 | `AvisoSegurancaEnvio` | `AvisoSegurancaEnvioRepository` | Interno | — | `AvisoSegurancaService` | `AuthController` |
+| Curso | V002 | `Curso` | `CursoRepository` | `CursoRequest`, `CursoUpdateRequest`, `CursoResponse`, `CursoDetalheResponse`, `CursoDonoResponse` | `CursoMapper` | `CursoService` | `CursoController` |
+| Disciplina | V002 | `Disciplina` | `DisciplinaRepository` | `DisciplinaRequest`, `DisciplinaUpdateRequest`, `DisciplinaResponse` | `DisciplinaMapper` | `DisciplinaService` | `DisciplinaController` |
 | UsuarioTotp | V008 | `UsuarioTotp` | `UsuarioTotpRepository` | `TotpConfigurarRequest`, `TotpConfiguracaoResponse`, `TotpAtivarRequest`, `TotpDesativarRequest`, `TotpStatusResponse`, `LoginSegundoFatorRequest` | Conversão no serviço; `AuthMapper` para login | `TotpService`, `AuthService` | `TotpController`, `AuthController` |
 | RegistroPendente | V001 | `RegistroPendente` | `RegistroPendenteRepository` | `RegisterRequest`, `VerifyEmailRequest`, `ResendVerificationRequest` | Conversão interna | `AuthService` | `AuthController` |
 | Curso | V002, V003, V007 | `Curso` | `CursoRepository` | `CursoRequest`, `CursoUpdateRequest`, `CursoResponse`, `CursoDetalheResponse`, `CursoDonoResponse` | `CursoMapper` | `CursoService` | `CursoController` |
@@ -143,6 +147,10 @@ Classes compartilhadas: `PageResponse` e `PageMapper` (paginação), `ErroDTO`, 
 
 | Entidade | O que representa | Como se relaciona |
 |---|---|---|
+| **Usuario** | Identidade de uma pessoa na plataforma, com papéis institucionais | Possui papéis, credencial e registros de ativação; pode ser aluno, professor, coordenador ou administrador |
+| **UsuarioCredencial** | Credencial de acesso e controle de tentativas de autenticação | Usuario (1:1) |
+| **OperacaoPendente** | Solicitação de criação de conta ou recuperação de senha | Usuario (N:1) |
+| **AvisoSegurancaEnvio** | Registro de avisos de segurança enviados para limitar a frequência | Usuario (N:1) |
 | **Usuario** | Identidade de uma pessoa na plataforma, com papéis institucionais | Possui papéis, credencial, configuração TOTP e registro de ativação; pode ser aluno, professor, coordenador ou administrador |
 | **UsuarioCredencial** | Credencial de acesso e controle de tentativas de autenticação | Usuario (1:0..1) |
 | **UsuarioTotp** | Configuração do autenticador TOTP, segredo criptografado, último passo e datas de configuração e ativação | Usuario (1:0..1); FK para UsuarioCredencial no banco |

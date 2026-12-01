@@ -28,6 +28,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.server.resource.authentication.DelegatingJwtGrantedAuthoritiesConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
@@ -36,6 +39,7 @@ import org.springframework.security.web.SecurityFilterChain;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
+import api.repository.acesso.UsuarioCredencialRepository;
 
 import java.nio.file.Path;
 
@@ -64,6 +68,15 @@ public class SegurancaConfig {
 
                         .authorizeHttpRequests(rotas -> rotas
 
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/auth/register",
+                                "/auth/login",
+                                "/auth/verify-email",
+                                "/auth/resend-verification",
+                                "/auth/forgot-password",
+                                "/auth/change-password"
+                        ).permitAll()
                                 .requestMatchers(
                                         HttpMethod.POST,
                                         "/auth/register",
@@ -185,18 +198,50 @@ public class SegurancaConfig {
     }
 
     @Bean
-    public JwtDecoder jwtDecoder(SecretKey chave) {
+    public JwtDecoder jwtDecoder(
+            SecretKey chave,
+            UsuarioCredencialRepository credencialRepository
+    ) {
 
         NimbusJwtDecoder decoder = NimbusJwtDecoder
                 .withSecretKey(chave)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
 
-        decoder.setJwtValidator(
-                JwtValidators.createDefaultWithIssuer(
-                        TokenService.EMISSOR
-                )
-        );
+        OAuth2TokenValidator<Jwt> validacaoPadrao =
+                JwtValidators.createDefaultWithIssuer(TokenService.EMISSOR);
+        decoder.setJwtValidator(jwt -> {
+            OAuth2TokenValidatorResult resultadoPadrao =
+                    validacaoPadrao.validate(jwt);
+            if (resultadoPadrao.hasErrors()) {
+                return resultadoPadrao;
+            }
+
+            try {
+                long usuarioId = Long.parseLong(jwt.getSubject());
+                Object claimVersao = jwt.getClaims().get("versao_token");
+                if (claimVersao != null && !(claimVersao instanceof Number)) {
+                    return OAuth2TokenValidatorResult.failure(
+                            new OAuth2Error("invalid_token", "Token inválido.", null)
+                    );
+                }
+                int versaoNoToken = claimVersao == null
+                        ? 0
+                        : ((Number) claimVersao).intValue();
+                boolean valido = credencialRepository.findById(usuarioId)
+                        .map(credencial -> credencial.getVersaoToken() == versaoNoToken)
+                        .orElse(false);
+                return valido
+                        ? OAuth2TokenValidatorResult.success()
+                        : OAuth2TokenValidatorResult.failure(
+                                new OAuth2Error("invalid_token", "Token revogado.", null)
+                        );
+            } catch (NumberFormatException erro) {
+                return OAuth2TokenValidatorResult.failure(
+                        new OAuth2Error("invalid_token", "Token inválido.", null)
+                );
+            }
+        });
 
         return decoder;
     }
