@@ -46,3 +46,7 @@ modelo-de-dominio-futuro.md
 
 # Chaves criptográficas e segredos
 /secrets/
+
+# Chave do TOTP
+
+segredo-api-cursos-online.json

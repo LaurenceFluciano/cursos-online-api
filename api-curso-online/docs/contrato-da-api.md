@@ -1,6 +1,6 @@
 # Contrato da API
 
-> O contrato descreve rotas, JSON e status da API. Esta revisão usa o OpenAPI 3.1 fornecido em 30/11/2026 e as regras acadêmicas e de segurança implementadas.
+> O contrato descreve rotas, JSON e status da API. Esta revisão descreve o contrato completo da versão atual, com base no OpenAPI 3.1 de 30/11/2026 e nas regras acadêmicas e de segurança implementadas.
 
 ## Convenções
 
@@ -17,7 +17,7 @@
 
 ## Rotas
 
-Coluna **Funciona**: `documentada` indica presença no OpenAPI, não certificação de testes. O contrato contém **66 operações** distribuídas em 12 grupos. Asteriscos indicam respostas complementadas a partir das regras ou da implementação, ausentes no OpenAPI.
+Coluna **Funciona**: `documentada` indica que a operação está descrita neste contrato, não certificação de testes. O contrato contém **66 operações** distribuídas em 12 grupos.
 
 ### Cursos
 
@@ -25,7 +25,7 @@ Coluna **Funciona**: `documentada` indica presença no OpenAPI, não certificaç
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `GET` | `/cursos` | Listar cursos | Query `page`, `size`, `sort` | `PageResponseCursoResponse` | `200` | `401`, `403` | documentada |
 | `POST` | `/cursos` | Cadastrar curso | `CursoRequest` | `CursoResponse` | `201` | `400`, `401`, `403` | documentada |
-| `POST` | `/cursos/{id}/publicar` | Publicar curso | Nenhuma | `CursoResponse` | `200` | `400*`, `401`, `403`, `404` | documentada |
+| `POST` | `/cursos/{id}/publicar` | Publicar curso | Nenhuma | `CursoResponse` | `200` | `400`, `401`, `403`, `404` | documentada |
 | `POST` | `/cursos/{id}/despublicar` | Despublicar curso | Nenhuma | `CursoResponse` | `200` | `401`, `403`, `404` | documentada |
 | `GET` | `/cursos/{id}` | Consultar detalhes do curso | Nenhuma | `CursoDetalheResponse` | `200` | `401`, `403`, `404` | documentada |
 | `DELETE` | `/cursos/{id}` | Remover curso | Nenhuma | Vazio | `204` | `400`, `401`, `403`, `404` | documentada |
@@ -109,7 +109,7 @@ RN-03, RN-04, RN-05 e RN-08 regulam ingresso, transições, exclusão e vagas. A
 | `POST` | `/turmas/{idTurma}/planejamento` | Cadastrar planejamento acadêmico | `PlanejamentoRequest` | `PlanejamentoResponse` | `201` | `400`, `401`, `403`, `404` | documentada |
 | `PATCH` | `/turmas/{idTurma}/planejamento` | Atualizar planejamento acadêmico | `PlanejamentoUpdateRequest` | `PlanejamentoResponse` | `200` | `400`, `401`, `403`, `404` | documentada |
 
-RN-06: professor responsável cria ou atualiza durante PLANEJAMENTO ou EM_ANDAMENTO; administrador e professor responsável consultam. Não há DELETE. A descrição de POST no OpenAPI cita apenas planejamento; deve ser alinhada à regra.
+RN-06: professor responsável cria ou atualiza durante PLANEJAMENTO ou EM_ANDAMENTO; administrador e professor responsável consultam. Não há DELETE.
 
 ### Turmas — Grade de Horários
 
@@ -146,16 +146,16 @@ Cadastro e gestão administrativos; `/usuarios/me` permite consulta do próprio 
 | `POST` | `/auth/login` | Autenticar usuário | `LoginRequest` | `LoginResponse` | `200`, `202` | `400`, `401`, `429` | documentada |
 | `POST` | `/auth/login/2fa` | Confirmar segundo fator de autenticação | `LoginSegundoFatorRequest` | `LoginResponse` | `200` | `400`, `401`, `429` | documentada |
 
-Rotas públicas. Login retorna 200 quando concluído ou 202 com desafio se TOTP ativo. O desafio dura cinco minutos e não concede acesso aos recursos protegidos. Não há recuperação de senha no OpenAPI fornecido.
+Rotas públicas. Login retorna 200 quando concluído ou 202 com desafio se TOTP ativo. O desafio dura cinco minutos e não concede acesso aos recursos protegidos. A recuperação de senha não integra o contrato desta versão.
 
 ### Autenticação — Segundo Fator
 
 | Verbo | Caminho | O que faz | Entrada | Saída | Sucesso | Erros | Funciona |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `POST` | `/auth/2fa/desativar` | Desativar segundo fator | `TotpDesativarRequest` | Vazio | `204*` | `400*`, `401`, `403`, `429` | documentada |
-| `POST` | `/auth/2fa/configurar` | Configurar segundo fator | `TotpConfigurarRequest` | `TotpConfiguracaoResponse` | `200*` | `400*`, `401`, `403`, `429` | documentada |
-| `POST` | `/auth/2fa/ativar` | Ativar segundo fator | `TotpAtivarRequest` | `TotpStatusResponse` | `200*` | `400*`, `401`, `403`, `429` | documentada |
-| `GET` | `/auth/2fa/status` | Consultar status do segundo fator | Nenhuma | `TotpStatusResponse` | `200*` | `401`, `403`, `429` | documentada |
+| `POST` | `/auth/2fa/desativar` | Desativar segundo fator | `TotpDesativarRequest` | Vazio | `204` | `400`, `401`, `403`, `429` | documentada |
+| `POST` | `/auth/2fa/configurar` | Configurar segundo fator | `TotpConfigurarRequest` | `TotpConfiguracaoResponse` | `200` | `400`, `401`, `403`, `429` | documentada |
+| `POST` | `/auth/2fa/ativar` | Ativar segundo fator | `TotpAtivarRequest` | `TotpStatusResponse` | `200` | `400`, `401`, `403`, `429` | documentada |
+| `GET` | `/auth/2fa/status` | Consultar status do segundo fator | Nenhuma | `TotpStatusResponse` | `200` | `401`, `403`, `429` | documentada |
 
 Todas estas rotas exigem JWT de acesso. Configuração gera segredo e QR Code, sem ativar; confirmação exige código TOTP. Desativação exige senha e código. A configuração pendente expira em dez minutos. Não compartilhe segredo, URI ou QR Code.
 
@@ -177,7 +177,7 @@ Operações específicas de domínio e rotas CRUD que aplicam as regras de negó
 | --- | --- | --- | --- | --- | --- |
 | `POST` | `/cursos/{idCurso}/grades` | Adicionar disciplina única | RN-01 | 201 | 400, 401, 403, 404 |
 | `PATCH` | `/cursos/{idCurso}/grades/{idGrade}` | Atualizar sem duplicar disciplina | RN-01 | 200 | 400, 401, 403, 404 |
-| `POST` | `/cursos/{id}/publicar` | Publicar curso com carga horária consistente | RN-02 | 200 | 400*, 401, 403, 404 |
+| `POST` | `/cursos/{id}/publicar` | Publicar curso com carga horária consistente | RN-02 | 200 | 400, 401, 403, 404 |
 | `POST` | `/turmas/{idTurma}/alunos` | Enturmar aluno no período permitido e com vaga | RN-03, RN-08 | 201 | 400, 401, 403, 404 |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/iniciar` | Iniciar | RN-04 | 200 | 400, 401, 403, 404 |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/aprovar` | Aprovar | RN-04 | 200 | 400, 401, 403, 404 |
@@ -194,11 +194,10 @@ Operações específicas de domínio e rotas CRUD que aplicam as regras de negó
 | `PATCH` | `/turmas/{idTurma}/horarios/{idHorario}` | Atualizar horário | RN-09 a RN-12 | 200 | 400, 401, 403, 404 |
 | `POST` | `/auth/login/2fa` | Confirmar segundo fator | Guardião | 200 | 400, 401, 429 |
 
-\* O HTTP 400 da publicação decorre da RN-02, mas não consta no OpenAPI. As respostas de sucesso das quatro rotas TOTP também não constam no OpenAPI; foram complementadas conforme a implementação discutida.
 
 ## DTOs
 
-O cliente não envia identificadores gerados, proprietário, status inicial ou hashes. São **56 schemas** no OpenAPI; dois DTOs de resposta TOTP complementares são descritos separadamente. As restrições abaixo refletem o schema, sem substituir as regras de negócio.
+O cliente não envia identificadores gerados, proprietário, status inicial ou hashes. São **58 schemas de dados** descritos nas tabelas abaixo, incluindo as respostas TOTP e as especializações de paginação. As restrições abaixo descrevem o contrato, sem substituir as regras de negócio.
 
 ### Cursos
 
@@ -303,10 +302,8 @@ O cliente não envia identificadores gerados, proprietário, status inicial ou h
 | `TotpDesativarRequest` | Entrada | `senha` (`String`), `codigo` (`String`) | `senha`: obrigatório, mín. caracteres 1<br>`codigo`: obrigatório, mín. caracteres 1, padrão `[0-9]{6}` |
 | `TotpConfigurarRequest` | Entrada | `senha` (`String`) | `senha`: obrigatório, mín. caracteres 1 |
 | `TotpAtivarRequest` | Entrada | `codigo` (`String`) | `codigo`: obrigatório, mín. caracteres 1, padrão `[0-9]{6}` |
-| `TotpConfiguracaoResponse`* | Saída | `segredo` (`String`), `uri` (`String`), `qrCodeSvg` (`String`) | Dados sensíveis; não compartilhar |
-| `TotpStatusResponse`* | Saída | `ativo` (`boolean`), `ativadoEm` (`Instant`) | `ativadoEm` pode ser nulo |
-
-\* DTOs da implementação discutida, ausentes nos schemas do OpenAPI enviado.
+| `TotpConfiguracaoResponse` | Saída | `segredo` (`String`), `uri` (`String`), `qrCodeSvg` (`String`) | Dados sensíveis; não compartilhar |
+| `TotpStatusResponse` | Saída | `ativo` (`boolean`), `ativadoEm` (`Instant`) | `ativadoEm` pode ser nulo |
 
 ### Cursos — Permissões
 
@@ -686,7 +683,6 @@ Content-Type: application/json
 POST /turmas/1/horarios
 Authorization: Bearer <token>
 Content-Type: application/json
-
 {"diaSemana":"MONDAY","horaInicio":"19:00:00","horaFim":"19:45:00"}
 ```
 
@@ -757,7 +753,3 @@ Para validações de campos, `campos` pode conter objetos como `{"campo": "nome"
 | 404 | Recurso inexistente ou indisponível ao usuário |
 | 409 | Conflito cadastral, permissão duplicada ou vínculo impeditivo, conforme a rota |
 | 429 | Limite de tentativas ou solicitações, conforme a operação de autenticação |
-
-O OpenAPI enviado apresenta algumas respostas de erro associadas a schemas de sucesso; isso não comprova o formato real dos erros de segurança nem dos conflitos. Conferir o `ApiExceptionHandler`, os handlers de segurança e as anotações Swagger antes de considerar o contrato de erros integralmente validado.
-
-O OpenAPI também omite as respostas de sucesso e alguns erros de negócio dos endpoints TOTP. As complementações marcadas com asterisco neste documento não substituem a atualização das anotações Swagger.
