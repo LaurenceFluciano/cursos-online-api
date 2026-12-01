@@ -28,6 +28,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
+import org.springframework.security.oauth2.server.resource.authentication.DelegatingJwtGrantedAuthoritiesConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 
@@ -35,11 +36,8 @@ import org.springframework.security.web.SecurityFilterChain;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
-import java.io.IOException;
-import java.nio.file.Files;
+
 import java.nio.file.Path;
-import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.attribute.PosixFilePermissions;
 
 @Configuration
 @EnableMethodSecurity
@@ -81,7 +79,14 @@ public class SegurancaConfig {
                                         "/error"
                                 ).permitAll()
 
-                                .anyRequest().authenticated()
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/auth/login/2fa"
+                                ).permitAll()
+
+                                .anyRequest().hasAuthority("SCOPE_acesso")
+
+
                         )
 
                         .oauth2ResourceServer(rs -> rs
@@ -91,6 +96,8 @@ public class SegurancaConfig {
                                 .authenticationEntryPoint(respostas)
                                 .accessDeniedHandler(respostas)
                         )
+
+                        
 
                         .exceptionHandling(e -> e
                                 .authenticationEntryPoint(respostas)
@@ -197,16 +204,27 @@ public class SegurancaConfig {
     @Bean
     public JwtAuthenticationConverter jwtAuthenticationConverter() {
 
-        JwtGrantedAuthoritiesConverter authorities =
+        JwtGrantedAuthoritiesConverter papeis =
                 new JwtGrantedAuthoritiesConverter();
 
-        authorities.setAuthoritiesClaimName("papeis");
-        authorities.setAuthorityPrefix("ROLE_");
+        papeis.setAuthoritiesClaimName("papeis");
+        papeis.setAuthorityPrefix("ROLE_");
+
+        JwtGrantedAuthoritiesConverter escopos =
+                new JwtGrantedAuthoritiesConverter();
+
+        escopos.setAuthoritiesClaimName("scope");
+        escopos.setAuthorityPrefix("SCOPE_");
 
         JwtAuthenticationConverter converter =
                 new JwtAuthenticationConverter();
 
-        converter.setJwtGrantedAuthoritiesConverter(authorities);
+        converter.setJwtGrantedAuthoritiesConverter(
+                new DelegatingJwtGrantedAuthoritiesConverter(
+                        papeis,
+                        escopos
+                )
+        );
 
         return converter;
     }

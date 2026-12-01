@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import api.dto.acesso.LoginRequest;
 import api.dto.acesso.LoginResponse;
+import api.dto.acesso.LoginSegundoFatorRequest;
 import api.dto.acesso.MensagemResponse;
 import api.dto.acesso.RegisterRequest;
 import api.dto.acesso.ResendVerificationRequest;
@@ -77,6 +78,8 @@ public class AuthService {
         private final Duration bloqueio;
         private final String hashFalso;
 
+        private final TotpService totpService;
+
         public AuthService(
                 UsuarioRepository usuarioRepository,
                 UsuarioCredencialService credencialService,
@@ -90,7 +93,9 @@ public class AuthService {
                 int maxTentativas,
 
                 @Value("${seguranca.login.bloqueio:15m}")
-                Duration bloqueio
+                Duration bloqueio,
+
+                TotpService totpService
         ) {
                 this.usuarioRepository = usuarioRepository;
                 this.credencialService = credencialService;
@@ -107,6 +112,8 @@ public class AuthService {
                 this.hashFalso = passwordEncoder.encode(
                         "senha-que-nao-existe"
                 );
+
+                this.totpService = totpService;
         }
 
         @Transactional
@@ -330,7 +337,65 @@ public class AuthService {
                         throw credenciaisInvalidas();
                 }
 
+                if (totpService.estaAtivo(usuario.getId())) {
+
+                Jwt desafio = tokenService.gerarDesafio(usuario);
+
+                return AuthMapper.toResponsePendente(
+                        desafio.getTokenValue(),
+                        Duration.between(
+                                desafio.getIssuedAt(),
+                                desafio.getExpiresAt()
+                        ).toSeconds()
+                );
+                }
+
                 return concluirLogin(usuario, credencial);
+        }
+
+        @Transactional(
+                noRollbackFor = {
+                        CredenciaisInvalidasException.class,
+                        ContaBloqueadaException.class
+                }
+        )
+                public LoginResponse confirmarSegundoFator(
+                        LoginSegundoFatorRequest request
+                ) {
+
+                Instant agora = relogio.instant();
+
+                Long idUsuario = tokenService.lerDesafio(
+                        request.desafio()
+                );
+
+                UsuarioCredencial credencial = credencialService
+                        .buscarParaAutenticacao(idUsuario)
+                        .orElseThrow(this::credenciaisInvalidas);
+
+                conferirBloqueio(credencial, agora);
+
+                if (!totpService.validarSegundoFator(
+                        idUsuario,
+                        request.codigo(),
+                        agora
+                )) {
+
+                        credencial.registrarFalha(
+                                maxTentativas,
+                                agora,
+                                bloqueio
+                        );
+
+                        throw new CredenciaisInvalidasException(
+                                "Código de autenticação inválido ou já utilizado."
+                        );
+                }
+
+                return concluirLogin(
+                        credencial.getUsuario(),
+                        credencial
+                );
         }
         
         // Métodos auxiliares

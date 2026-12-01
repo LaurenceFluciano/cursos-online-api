@@ -1,25 +1,25 @@
 package api.dto.acesso;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(description = "Resposta de autenticação contendo o token de acesso")
+@JsonInclude(JsonInclude.Include.NON_NULL)
+@Schema(description = "Resultado do processo de autenticação")
 public record LoginResponse(
 
-    @Schema(
-        description = "Token JWT de acesso"
-    )
-    String accessToken,
+        @Schema(description = "Token JWT de acesso")
+        String accessToken,
 
-    @Schema(
-        description = "Tipo do token de autenticação",
-        example = "Bearer"
-    )
-    String tokenType,
+        @Schema(example = "Bearer")
+        String tokenType,
 
-    @Schema(
-        description = "Tempo de validade do token em segundos",
-        example = "3600"
-    )
-    Long expiresIn
+        @Schema(description = "Validade do token ou desafio em segundos")
+        long expiresIn,
+
+        @Schema(description = "Indica se o segundo fator é necessário")
+        boolean segundoFatorPendente,
+
+        @Schema(description = "Token temporário do desafio de autenticação")
+        String desafio
 
 ) {}

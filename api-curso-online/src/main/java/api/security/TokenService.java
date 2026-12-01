@@ -17,19 +17,29 @@ public class TokenService {
 
     public static final String EMISSOR = "edubeans";
 
+    public static final String ESCOPO_ACESSO = "acesso";
+
+    public static final String ESCOPO_DESAFIO = "segundo-fator";
+
+    private static final Duration VALIDADE_DESAFIO =
+        Duration.ofMinutes(5);
+
     private final JwtEncoder encoder;
     private final Clock relogio;
     private final Duration validadeAcesso;
+    private final JwtDecoder decoder;
 
     public TokenService(
             JwtEncoder encoder,
             Clock relogio,
             @Value("${seguranca.jwt.validade:30m}")
-            Duration validadeAcesso
+            Duration validadeAcesso,
+            JwtDecoder decoder
     ) {
         this.encoder = encoder;
         this.relogio = relogio;
         this.validadeAcesso = validadeAcesso;
+        this.decoder = decoder;
     }
 
     public Jwt gerarAcesso(Usuario usuario) {
@@ -53,6 +63,8 @@ public class TokenService {
                                 .toList()
                 )
 
+                .claim("scope", ESCOPO_ACESSO)
+
                 .build();
 
         JwsHeader cabecalho = JwsHeader
@@ -65,5 +77,69 @@ public class TokenService {
                         claims
                 )
         );
+    }
+
+
+    public Jwt gerarDesafio(Usuario usuario) {
+
+        Instant agora = relogio.instant();
+
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer(EMISSOR)
+                .subject(usuario.getId().toString())
+                .issuedAt(agora)
+                .expiresAt(agora.plus(VALIDADE_DESAFIO))
+                .id(UUID.randomUUID().toString())
+                .claim("scope", ESCOPO_DESAFIO)
+                .build();
+
+        JwsHeader cabecalho = JwsHeader
+                .with(MacAlgorithm.HS256)
+                .build();
+
+        return encoder.encode(
+                JwtEncoderParameters.from(
+                        cabecalho,
+                        claims
+                )
+        );
+    }
+
+
+
+
+    public Long lerDesafio(String desafio) {
+
+        try {
+
+                Jwt jwt = decoder.decode(desafio);
+
+                if (!ESCOPO_DESAFIO.equals(
+                        jwt.getClaimAsString("scope")
+                )) {
+                throw new CredenciaisInvalidasException(
+                        "Desafio de autenticação inválido."
+                );
+                }
+
+                if (jwt.getExpiresAt() == null
+                        || !relogio.instant().isBefore(
+                                jwt.getExpiresAt()
+                        )) {
+
+                throw new CredenciaisInvalidasException(
+                        "Desafio de autenticação expirado."
+                );
+                }
+
+                return Long.parseLong(jwt.getSubject());
+
+        } catch (JwtException | IllegalArgumentException e) {
+
+                throw new CredenciaisInvalidasException(
+                        "Desafio inválido ou expirado. "
+                        + "Realize o login novamente."
+                );
+        }
     }
 }
