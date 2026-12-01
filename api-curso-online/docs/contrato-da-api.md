@@ -1,23 +1,31 @@
 # Contrato da API
 
-> O contrato descreve rotas, JSON e status da API. Esta revisão descreve o contrato completo da versão atual, com base no OpenAPI 3.1 de 30/11/2026 e nas regras acadêmicas e de segurança implementadas.
+> O contrato descreve as rotas, estruturas JSON, mecanismos de autenticação,
+> validações e códigos de resposta HTTP da API EduBeans, conforme a implementação
+> consolidada de 01/12/2026.
 
 ## Convenções
 
 | Item | Valor |
 | --- | --- |
 | Endereço base | `http://localhost:8080` |
-| Formato | JSON na requisição e na resposta |
+| Formato | JSON na requisição e na resposta, exceto operações sem conteúdo |
 | Datas | `yyyy-MM-dd`; horários locais `HH:mm:ss`; instantes em ISO 8601 |
 | Erros | Formato `ErroDTO` para validações e regras de negócio; ver Erros |
 | Paginação | Usuários, cursos, disciplinas, turmas, matrículas e enturmações: `PageResponse<T>`, `page=0`, `size=10`; `sort=propriedade,asc` ou `desc`, opcional. Grade curricular, horários, permissões e início em lote retornam listas simples. |
-| Autenticação | `Authorization: Bearer <token>` nas rotas protegidas; registro, verificação, reenvio, login e confirmação de login/2fa são públicos; gerenciamento `/auth/2fa/*` exige JWT de acesso. |
+| Autenticação | `Authorization: Bearer <token>` nas rotas protegidas. Registro, verificação de e-mail, reenvio, recuperação de senha, redefinição de senha, login e confirmação do segundo fator são públicos. |
+| Segundo fator | As rotas `/auth/2fa/*` exigem JWT com escopo `acesso`. O login com TOTP ativo utiliza um JWT temporário com escopo `segundo-fator`. |
+| Versionamento JWT | Os tokens de acesso e de desafio possuem a claim `versao_token`, correspondente à versão da credencial do usuário. A alteração da senha invalida os tokens emitidos anteriormente. |
 | Atualização | PATCH parcial; campos nulos normalmente ignorados pelos mappers. |
 | Documentação viva | `http://localhost:8080/swagger-ui.html` e `/v3/api-docs` |
 
 ## Rotas
 
-Coluna **Funciona**: `documentada` indica que a operação está descrita neste contrato, não certificação de testes. O contrato contém **66 operações** distribuídas em 12 grupos.
+O contrato contém **68 operações**, distribuídas em 12 grupos funcionais,
+abrangendo identidade, autenticação, segurança, autorização e gerenciamento
+acadêmico.
+
+A coluna **Funciona** identifica as operações implementadas na API.
 
 ### Cursos
 
@@ -140,13 +148,71 @@ Cadastro e gestão administrativos; `/usuarios/me` permite consulta do próprio 
 
 | Verbo | Caminho | O que faz | Entrada | Saída | Sucesso | Erros | Funciona |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `POST` | `/auth/verify-email` | Verificar e-mail | `VerifyEmailRequest` | `MensagemResponse` | `200` | `400`, `429` | documentada |
-| `POST` | `/auth/resend-verification` | Reenviar código de verificação | `ResendVerificationRequest` | `MensagemResponse` | `202` | `400`, `429` | documentada |
-| `POST` | `/auth/register` | Requisitar criação de conta | `RegisterRequest` | `MensagemResponse` | `202` | `400`, `429` | documentada |
-| `POST` | `/auth/login` | Autenticar usuário | `LoginRequest` | `LoginResponse` | `200`, `202` | `400`, `401`, `429` | documentada |
-| `POST` | `/auth/login/2fa` | Confirmar segundo fator de autenticação | `LoginSegundoFatorRequest` | `LoginResponse` | `200` | `400`, `401`, `429` | documentada |
+| `POST` | `/auth/register` | Requisitar criação de conta | `RegisterRequest` | `MensagemResponse` | `202` | `400` | Sim |
+| `POST` | `/auth/verify-email` | Verificar e-mail e ativar acesso | `VerifyEmailRequest` | `MensagemResponse` | `200` | `400`, `429` | Sim |
+| `POST` | `/auth/resend-verification` | Reenviar código de verificação | `ResendVerificationRequest` | `MensagemResponse` | `202` | `400` | Sim |
+| `POST` | `/auth/forgot-password` | Solicitar ou reenviar código de recuperação de senha | `ForgotPasswordRequest` | `MensagemResponse` | `202` | `400` | Sim |
+| `POST` | `/auth/change-password` | Redefinir senha mediante código de recuperação | `ChangePasswordRequest` | Vazio | `204` | `400` | Sim |
+| `POST` | `/auth/login` | Autenticar usuário | `LoginRequest` | `LoginResponse` | `200`, `202` | `400`, `401`, `429` | Sim |
+| `POST` | `/auth/login/2fa` | Confirmar segundo fator de autenticação | `LoginSegundoFatorRequest` | `LoginResponse` | `200` | `400`, `401`, `429` | Sim |
 
-Rotas públicas. Login retorna 200 quando concluído ou 202 com desafio se TOTP ativo. O desafio dura cinco minutos e não concede acesso aos recursos protegidos. A recuperação de senha não integra o contrato desta versão.
+Todas as operações deste grupo são públicas e não exigem JWT de acesso.
+
+O registro, o reenvio de códigos e a recuperação de senha utilizam respostas
+genéricas para evitar a enumeração direta de contas.
+
+As operações de verificação são gerenciadas pela entidade `OperacaoPendente`,
+que distingue os tipos `CRIACAO_CONTA` e `RECUPERACAO_SENHA`.
+
+#### Criação de conta
+
+- A criação de uma credencial exige verificação do endereço de e-mail.
+- Os códigos de verificação possuem seis dígitos e uma determinada validade.
+- Os códigos e as senhas são armazenados utilizando BCrypt.
+- As solicitações de envio e as tentativas de verificação possuem limites.
+- Contas com acesso ativo podem receber avisos de segurança.
+
+#### Recuperação de senha
+
+- A solicitação utiliza o endereço de e-mail do usuário.
+- O código de recuperação possui seis dígitos e uma determinada validade.
+- A resposta da solicitação é genérica, independentemente da existência da conta.
+- O envio de códigos possui controle progressivo de frequência.
+- Após várias tentativas incorretas, a operação de recuperação é invalidada.
+- O código de recuperação não pode ser utilizado para ativação de conta.
+- A nova senha deve respeitar a política de segurança da aplicação.
+- A redefinição conclui a operação e invalida seu código.
+- As tentativas de autenticação e o bloqueio temporário são reinicializados.
+- A versão da credencial JWT é incrementada.
+- Os tokens de acesso e desafios emitidos com versões anteriores são invalidados.
+- O usuário recebe um aviso de segurança após a alteração da senha.
+- A configuração do segundo fator permanece preservada.
+
+#### Autenticação
+
+O login retorna `200 OK` quando a autenticação é concluída diretamente ou
+`202 Accepted` quando o usuário possui autenticação em dois fatores ativa.
+
+O desafio JWT possui validade de cinco minutos, escopo `segundo-fator` e
+a versão da credencial vigente no momento da autenticação.
+
+Somente após a confirmação do código TOTP é emitido um JWT de acesso
+com escopo `acesso` e os respectivos papéis institucionais.
+
+#### Política de senhas
+
+As operações de criação de conta e redefinição de senha aplicam as seguintes
+restrições:
+
+- Mínimo de 12 caracteres.
+- Máximo de 72 bytes em UTF-8, respeitando o limite do BCrypt.
+- Proibição de senhas comuns.
+- Proibição de senhas que contenham o endereço de e-mail.
+- Proibição de senhas que contenham a parte anterior ao `@` do e-mail,
+  quando esta possuir pelo menos quatro caracteres.
+- Proibição de senhas compostas exclusivamente por um único caractere repetido.
+
+As senhas são armazenadas exclusivamente na forma de hashes BCrypt.
 
 ### Autenticação — Segundo Fator
 
@@ -193,11 +259,20 @@ Operações específicas de domínio e rotas CRUD que aplicam as regras de negó
 | `POST` | `/turmas/{idTurma}/horarios` | Adicionar horário | RN-09 a RN-12 | 201 | 400, 401, 403, 404 |
 | `PATCH` | `/turmas/{idTurma}/horarios/{idHorario}` | Atualizar horário | RN-09 a RN-12 | 200 | 400, 401, 403, 404 |
 | `POST` | `/auth/login/2fa` | Confirmar segundo fator | Guardião | 200 | 400, 401, 429 |
-
+| `POST` | `/auth/forgot-password` | Solicitar recuperação de senha com controle de envios | Guardião | 202 | 400 |
+| `POST` | `/auth/change-password` | Redefinir senha, consumir código e revogar tokens anteriores | Guardião | 204 | 400 |
 
 ## DTOs
 
-O cliente não envia identificadores gerados, proprietário, status inicial ou hashes. São **58 schemas de dados** descritos nas tabelas abaixo, incluindo as respostas TOTP e as especializações de paginação. As restrições abaixo descrevem o contrato, sem substituir as regras de negócio.
+O cliente não envia identificadores gerados, proprietário, status inicial,
+hashes ou versões internas de credenciais.
+
+São **60 schemas de dados** descritos neste contrato, incluindo os DTOs
+acadêmicos, autenticação, recuperação de senha, segundo fator e as
+especializações de paginação.
+
+As restrições dos DTOs complementam as regras de negócio e as políticas
+de segurança aplicadas pelos serviços.
 
 ### Cursos
 
@@ -292,6 +367,8 @@ O cliente não envia identificadores gerados, proprietário, status inicial ou h
 | `LoginRequest` | Entrada | `email` (`String`), `senha` (`String`) | `email`: obrigatório, mín. caracteres 1, email<br>`senha`: obrigatório, mín. caracteres 1, password, somente entrada |
 | `LoginResponse` | Saída | `accessToken` (`String`), `tokenType` (`String`), `expiresIn` (`Long`), `segundoFatorPendente` (`Boolean`), `desafio` (`String`) | — |
 | `LoginSegundoFatorRequest` | Entrada | `desafio` (`String`), `codigo` (`String`) | `desafio`: obrigatório, mín. caracteres 1<br>`codigo`: obrigatório, mín. caracteres 1, padrão `[0-9]{6}` |
+| `ForgotPasswordRequest` | Entrada | `email` (`String`) | E-mail obrigatório e válido |
+| `ChangePasswordRequest` | Entrada | `email` (`String`), `codigo` (`String`), `novaSenha` (`String`) | E-mail obrigatório e válido; código de recuperação de seis dígitos; nova senha obrigatória, mínimo de 12 caracteres e máximo de 72 bytes, conforme a política de segurança |
 
 `LoginResponse` possui dois formatos: acesso concluído (`accessToken`, `tokenType`, `expiresIn`, `segundoFatorPendente: false`) e desafio pendente (`desafio`, `expiresIn`, `segundoFatorPendente: true`). Campos nulos são omitidos pela implementação.
 
@@ -722,11 +799,109 @@ Envie o desafio e um código atual ainda não utilizado:
 {"desafio":"TOKEN_DE_DESAFIO","codigo":"123456"}
 ```
 
-Sucesso: `200 OK` com `accessToken`, `tokenType`, `expiresIn` e `segundoFatorPendente: false`. O desafio não deve ser utilizado como Bearer de acesso. Consumo único do desafio e revogação de sessões permanecem melhorias pendentes.
+Sucesso: `200 OK` com `accessToken`, `tokenType`, `expiresIn` e
+`segundoFatorPendente: false`.
+
+O desafio não deve ser utilizado como Bearer de acesso.
+
+O JWT de desafio possui escopo `segundo-fator`, validade de cinco minutos
+e a claim `versao_token`. O servidor valida sua assinatura, emissor,
+expiração, escopo e versão da credencial.
+
+A reutilização de intervalos TOTP anteriormente aceitos é impedida
+pelo registro do último passo utilizado.
 
 ### `POST /auth/2fa/desativar`
 
 Com JWT de acesso, envie `{"senha":"ExemploSeguro!2027","codigo":"123456"}`. Sucesso: `204 No Content`.
+
+### `POST /auth/forgot-password`
+
+Solicita o envio ou reenvio de um código temporário de recuperação de senha.
+
+**Requisição:**
+
+```http
+POST /auth/forgot-password
+Content-Type: application/json
+
+{
+  "email": "aluno@example.com"
+}
+```
+
+**Resposta — 202 Accepted:**
+
+```json
+{
+  "mensagem": "Caso seja possível prosseguir, você receberá instruções por e-mail."
+}
+```
+
+A resposta não informa se o endereço possui uma conta cadastrada.
+O envio do código respeita os limites de segurança da aplicação.
+
+### `POST /auth/change-password`
+
+Redefine a senha mediante um código válido de recuperação.
+
+**Requisição:**
+
+```http
+POST /auth/change-password
+Content-Type: application/json
+
+{
+  "email": "aluno@example.com",
+  "codigo": "123456",
+  "novaSenha": "NovaSenhaSegura!2027"
+}
+```
+
+**Resposta — 204 No Content**
+
+A resposta não possui corpo.
+
+Após a redefinição:
+
+- A senha anterior deixa de ser válida.
+- O código de recuperação é invalidado.
+- A operação de recuperação é concluída.
+- O contador de falhas de autenticação é reinicializado.
+- O bloqueio temporário da conta é removido.
+- A versão da credencial JWT é incrementada.
+- Os tokens emitidos com versões anteriores são rejeitados.
+- O usuário recebe um aviso de alteração de senha.
+- O segundo fator permanece ativo, caso tenha sido configurado.
+
+O usuário deverá realizar uma nova autenticação utilizando sua nova senha.
+
+## Diagrama do Fluxo de autenticação
+
+```mermaid
+flowchart TD
+    A[Solicitar recuperação de senha] --> B[POST /auth/forgot-password]
+    B --> C{Envio permitido?}
+    C -->|Não| D[202 Accepted]
+    C -->|Sim| E[Criar operação de recuperação]
+    E --> F[Enviar código por e-mail]
+    F --> D
+    D --> G[Informar código e nova senha]
+    G --> H[POST /auth/change-password]
+    H --> I{Código e senha válidos?}
+    I -->|Não| J[400 Bad Request]
+    I -->|Sim| K[Atualizar hash da senha]
+    K --> L[Reinicializar bloqueio e tentativas]
+    L --> M[Incrementar versão JWT]
+    M --> N[Concluir operação]
+    N --> O[Enviar aviso de segurança]
+    O --> P[204 No Content]
+    P --> Q[Realizar novo login]
+    Q --> R{TOTP ativo?}
+    R -->|Sim| S[Confirmar segundo fator]
+    R -->|Não| T[Emitir JWT de acesso]
+    S --> T
+```
 
 ## Erros
 
