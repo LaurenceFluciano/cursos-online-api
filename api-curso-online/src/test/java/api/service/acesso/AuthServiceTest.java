@@ -55,8 +55,10 @@ class AuthServiceTest {
     private RecuperacaoSenhaLimiteService limiteService;
     private PasswordEncoder passwordEncoder;
     private TokenService tokenService;
+    private TotpService totpService;
     private Usuario usuario;
     private AuthService authService;
+    
 
     @BeforeEach
     void configurar() {
@@ -68,9 +70,13 @@ class AuthServiceTest {
         limiteService = mock(RecuperacaoSenhaLimiteService.class);
         passwordEncoder = mock(PasswordEncoder.class);
         tokenService = mock(TokenService.class);
+        totpService = mock(TotpService.class);
+
         usuario = mock(Usuario.class);
+
         when(usuario.getId()).thenReturn(7L);
         when(usuario.getEmail()).thenReturn(EMAIL);
+
         when(passwordEncoder.encode(anyString()))
                 .thenAnswer(chamada -> "hash:" + chamada.getArgument(0));
 
@@ -90,7 +96,8 @@ class AuthServiceTest {
                 Duration.ofMinutes(15),
                 5,
                 Duration.ofHours(24),
-                Duration.ofMinutes(1)
+                Duration.ofMinutes(1),
+                totpService
         );
     }
 
@@ -326,25 +333,43 @@ class AuthServiceTest {
 
     @Test
     void loginValidoContinuaGerandoTokenComVersaoDaCredencial() {
-        when(usuarioRepository.findByEmail(EMAIL)).thenReturn(Optional.of(usuario));
-        when(usuario.getPapeis()).thenReturn(java.util.Set.of());
-        UsuarioCredencial credencial = new UsuarioCredencial(usuario, "hash:senha");
+
+        when(usuarioRepository.findByEmail(EMAIL))
+                .thenReturn(Optional.of(usuario));
+
+        when(usuario.getPapeis())
+                .thenReturn(java.util.Set.of());
+
+        UsuarioCredencial credencial =
+                new UsuarioCredencial(usuario, "hash:senha");
+
         when(credencialService.buscarParaAutenticacao(7L))
                 .thenReturn(Optional.of(credencial));
+
         when(passwordEncoder.matches("senha-correta", "hash:senha"))
                 .thenReturn(true);
+
+        when(totpService.estaAtivo(7L))
+                .thenReturn(false);
+
         Jwt token = Jwt.withTokenValue("jwt")
                 .header("alg", "HS256")
                 .subject("7")
                 .issuedAt(AGORA)
                 .expiresAt(AGORA.plusSeconds(1800))
                 .build();
-        when(tokenService.gerarAcesso(usuario, 0)).thenReturn(token);
 
-        authService.login(new LoginRequest(EMAIL, "senha-correta"));
+        when(tokenService.gerarAcesso(usuario, 0))
+                .thenReturn(token);
 
-        verify(tokenService).gerarAcesso(usuario, 0);
-        assertTrue(credencial.getTentativasFalhas() == 0);
+        authService.login(
+                new LoginRequest(EMAIL, "senha-correta")
+    );
+
+    verify(totpService).estaAtivo(7L);
+    verify(tokenService).gerarAcesso(usuario, 0);
+
+    assertEquals(0, credencial.getTentativasFalhas());
     }
 
     @Test

@@ -199,8 +199,8 @@ public class SegurancaConfig {
 
     @Bean
     public JwtDecoder jwtDecoder(
-            SecretKey chave,
-            UsuarioCredencialRepository credencialRepository
+        SecretKey chave,
+        UsuarioCredencialRepository credencialRepository
     ) {
 
         NimbusJwtDecoder decoder = NimbusJwtDecoder
@@ -209,38 +209,65 @@ public class SegurancaConfig {
                 .build();
 
         OAuth2TokenValidator<Jwt> validacaoPadrao =
-                JwtValidators.createDefaultWithIssuer(TokenService.EMISSOR);
-        decoder.setJwtValidator(jwt -> {
-            OAuth2TokenValidatorResult resultadoPadrao =
-                    validacaoPadrao.validate(jwt);
-            if (resultadoPadrao.hasErrors()) {
-                return resultadoPadrao;
-            }
+                JwtValidators.createDefaultWithIssuer(
+                        TokenService.EMISSOR
+                );
 
-            try {
-                long usuarioId = Long.parseLong(jwt.getSubject());
-                Object claimVersao = jwt.getClaims().get("versao_token");
-                if (claimVersao != null && !(claimVersao instanceof Number)) {
-                    return OAuth2TokenValidatorResult.failure(
-                            new OAuth2Error("invalid_token", "Token inválido.", null)
-                    );
+        decoder.setJwtValidator(jwt -> {
+
+                OAuth2TokenValidatorResult resultadoPadrao =
+                        validacaoPadrao.validate(jwt);
+
+                if (resultadoPadrao.hasErrors()) {
+                return resultadoPadrao;
                 }
-                int versaoNoToken = claimVersao == null
-                        ? 0
-                        : ((Number) claimVersao).intValue();
-                boolean valido = credencialRepository.findById(usuarioId)
-                        .map(credencial -> credencial.getVersaoToken() == versaoNoToken)
+
+                try {
+
+                long usuarioId = Long.parseLong(jwt.getSubject());
+
+                Object claimVersao =
+                        jwt.getClaims().get("versao_token");
+
+                if (!(claimVersao instanceof Number numero)) {
+                        return OAuth2TokenValidatorResult.failure(
+                                new OAuth2Error(
+                                        "invalid_token",
+                                        "Token sem versão de credencial válida.",
+                                        null
+                                )
+                        );
+                }
+
+                int versaoNoToken = numero.intValue();
+
+                boolean valido = credencialRepository
+                        .findById(usuarioId)
+                        .map(credencial ->
+                                credencial.getVersaoToken() == versaoNoToken
+                        )
                         .orElse(false);
+
                 return valido
                         ? OAuth2TokenValidatorResult.success()
                         : OAuth2TokenValidatorResult.failure(
-                                new OAuth2Error("invalid_token", "Token revogado.", null)
+                                new OAuth2Error(
+                                        "invalid_token",
+                                        "Token revogado.",
+                                        null
+                                )
                         );
-            } catch (NumberFormatException erro) {
+
+                } catch (NumberFormatException erro) {
+
                 return OAuth2TokenValidatorResult.failure(
-                        new OAuth2Error("invalid_token", "Token inválido.", null)
+                        new OAuth2Error(
+                                "invalid_token",
+                                "Token inválido.",
+                                null
+                        )
                 );
-            }
+                }
         });
 
         return decoder;

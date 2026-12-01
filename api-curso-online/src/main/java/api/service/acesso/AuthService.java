@@ -123,7 +123,7 @@ public class AuthService {
                 Duration janelaEnviosCodigo,
 
                 @Value("${seguranca.operacao.intervalo-minimo-envio:1m}")
-                Duration intervaloMinimoEnvioCodigo
+                Duration intervaloMinimoEnvioCodigo,
                 TotpService totpService
         ) {
                 this.usuarioRepository = usuarioRepository;
@@ -171,7 +171,6 @@ public class AuthService {
 
                 if (usuario != null && credencialService.existe(usuario.getId())) {
                         avisoSegurancaService.enviarSePermitido(usuario);
-                if (credencialService.existe(usuario.getId())) {
                         return response;
                 }
 
@@ -229,6 +228,7 @@ public class AuthService {
 
                 return response;
         }
+
 
 
         @Transactional(
@@ -533,16 +533,18 @@ public class AuthService {
                 }
 
                 if (totpService.estaAtivo(usuario.getId())) {
+                        Jwt desafio = tokenService.gerarDesafio(
+                                usuario,
+                                credencial.getVersaoToken()
+                        );
 
-                Jwt desafio = tokenService.gerarDesafio(usuario);
-
-                return AuthMapper.toResponsePendente(
-                        desafio.getTokenValue(),
-                        Duration.between(
-                                desafio.getIssuedAt(),
-                                desafio.getExpiresAt()
-                        ).toSeconds()
-                );
+                        return AuthMapper.toResponsePendente(
+                                desafio.getTokenValue(),
+                                Duration.between(
+                                        desafio.getIssuedAt(),
+                                        desafio.getExpiresAt()
+                                ).toSeconds()
+                        );
                 }
 
                 return concluirLogin(usuario, credencial);
@@ -554,7 +556,7 @@ public class AuthService {
                         ContaBloqueadaException.class
                 }
         )
-                public LoginResponse confirmarSegundoFator(
+        public LoginResponse confirmarSegundoFator(
                         LoginSegundoFatorRequest request
                 ) {
 
@@ -592,7 +594,7 @@ public class AuthService {
                         credencial
                 );
         }
-        
+
         // Métodos auxiliares
 
         private void conferirBloqueio(
@@ -605,28 +607,28 @@ public class AuthService {
                         );
                 }
         }
-        
+
         private LoginResponse concluirLogin(
                 Usuario usuario,
                 UsuarioCredencial credencial
         ) {
 
-        credencial.registrarSucesso();
+                        credencial.registrarSucesso();
 
-        Jwt token = tokenService.gerarAcesso(
-                usuario,
-                credencial.getVersaoToken()
-        );
+                        Jwt token = tokenService.gerarAcesso(
+                                usuario,
+                                credencial.getVersaoToken()
+                        );
 
-        long expiresIn = Duration.between(
-                token.getIssuedAt(),
-                token.getExpiresAt()
-        ).toSeconds();
+                        long expiresIn = Duration.between(
+                                token.getIssuedAt(),
+                                token.getExpiresAt()
+                        ).toSeconds();
 
-        return AuthMapper.toResponse(
-                token.getTokenValue(),
-                expiresIn
-        );
+                        return AuthMapper.toResponse(
+                                token.getTokenValue(),
+                                expiresIn
+                        );
         }
 
         private CredenciaisInvalidasException credenciaisInvalidas() {

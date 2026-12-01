@@ -500,29 +500,31 @@ Como ler:
 
 ## Migrations
 
-As migrations ficam em `src/main/resources/db/migration`. A tabela referenciada deve existir antes da que a referencia.
+As migrations ficam em `src/main/resources/db/migration`.
+A tabela referenciada deve existir antes da que a referencia.
+O Flyway executa as migrations em ordem de versão durante a
+inicialização da aplicação.
 
 | Versão | Arquivo | O que cria ou altera |
 | --- | --- | --- |
-| V001 | `V001__identidade_acesso.sql` | usuario, usuario_papel, usuario_credencial e registro_pendente (renomeada na V006) |
-| V002 | `V002__criar_dominio_academico.sql` (histórico) | curso, disciplina, grade_curso, matricula, turma, enturmacao, planejamento |
-| V003 | Nome a confirmar | Status do curso, dono da disciplina e curso_permissao |
-| V004 | Nome a confirmar | Professor opcional em turma |
-| V005 | Nome a confirmar | Status da enturmação |
-| V006 | `V006__generalizar_operacao_pendente.sql` | operacao_pendente, tipos de operação e ID próprio |
-| V007 | `V007__seguranca_operacoes_pendentes.sql` | unicidade de operação ativa, limites de código e avisos de segurança |
-| A confirmar | Migration de credenciais | tentativas_falhas e bloqueado_ate |
-| A confirmar | Migration da RN-01 | Unicidade de curso_id e disciplina_id, se aplicada |
+| V001 | `V001__identidade_acesso.sql` | Cria usuario, usuario_papel, usuario_credencial, registro_pendente e o administrador inicial. |
+| V002 | `V002__criar_dominio_academico.sql` | Cria curso, disciplina, grade_curso, matricula, turma, enturmacao e planejamento. |
+| V003 | `V003__autorizacao_academica.sql` | Adiciona o status do curso, o dono da disciplina e a tabela curso_permissao. |
+| V004 | `V004__tornar_professor_turma_opcional.sql` | Torna professor_id opcional na tabela turma. |
+| V005 | `V005__adicionar_status_enturmacao.sql` | Adiciona o status acadêmico da enturmação. |
+| V006 | `V006__criar_grade_horario_turma.sql` | Cria grade_horario_turma, suas restrições de integridade e índice de consulta. |
+| V007 | `V007__adicionar_unidade_duracao_curso.sql` | Adiciona curso.unidade_duracao. Registros anteriores recebem MES; posteriormente, o valor padrão é removido. |
+| V008 | `V008__criar_usuario_totp.sql` | Cria usuario_totp, com chave estrangeira para usuario_credencial e exclusão em cascata. |
+| V009 | `V009__generalizar_operacao_pendente.sql` | Generaliza registro_pendente para operacao_pendente, introduzindo tipos de operação e identificador próprio. |
+| V010 | `V010__seguranca_operacoes_pendentes.sql` | Introduz mecanismos de controle de operações ativas, limites de solicitações, tentativas de verificação e avisos de segurança. |
+| V011 | `V011__recuperacao_senha.sql` | Introduz as alterações de persistência necessárias ao fluxo de recuperação de senha. |
 
-O schema suporta `RECUPERACAO_SENHA`; os endpoints e as regras do fluxo de redefinição de senha ainda precisam ser implementados.
-| V001 | `V001__identidade_acesso.sql` | usuario, usuario_papel, usuario_credencial, registro_pendente e administrador inicial |
-| V002 | `V002__criar_dominio_academico.sql` | curso, disciplina, grade_curso, matricula, turma, enturmacao e planejamento |
-| V003 | `V003__autorizacao_academica.sql` | status do curso, dono da disciplina e curso_permissao |
-| V004 | `V004__tornar_professor_turma_opcional.sql` | torna professor_id opcional em turma |
-| V005 | `V005__adicionar_status_enturmacao.sql` | adiciona o status da enturmação |
-| V006 | `V006__criar_grade_horario_turma.sql` | cria grade_horario_turma, FK, unicidade, CHECK e índice |
-| V007 | `V007__adicionar_unidade_duracao_curso.sql` | adiciona `curso.unidade_duracao`; registros anteriores recebem `MES`; remove o default |
-| V008 | `V008__criar_usuario_totp.sql` | cria usuario_totp com FK para usuario_credencial e exclusão em cascata |
+A entidade RegistroPendente foi substituída por OperacaoPendente,
+permitindo utilizar a mesma infraestrutura de verificação para
+diferentes operações de segurança:
+
+- CRIACAO_CONTA;
+- RECUPERACAO_SENHA.
 
 A autorização de turma é contextual e usa os relacionamentos já existentes (`dono_id`, `professor_id`, `enturmacao` e `matricula`). Esta alteração não cria entidade nem tabela `TurmaPermissao`; a tabela `CursoPermissao` existente continua sendo exclusiva das permissões delegadas em cursos.
 

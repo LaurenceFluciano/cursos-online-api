@@ -81,7 +81,7 @@ public class TokenService {
     }
 
 
-    public Jwt gerarDesafio(Usuario usuario) {
+    public Jwt gerarDesafio(Usuario usuario, int versaoToken) {
 
         Instant agora = relogio.instant();
 
@@ -91,6 +91,9 @@ public class TokenService {
                 .issuedAt(agora)
                 .expiresAt(agora.plus(VALIDADE_DESAFIO))
                 .id(UUID.randomUUID().toString())
+
+                .claim("versao_token", versaoToken)
+
                 .claim("scope", ESCOPO_DESAFIO)
                 .build();
 
@@ -104,7 +107,7 @@ public class TokenService {
                         claims
                 )
         );
-    }
+   }
 
 
 
