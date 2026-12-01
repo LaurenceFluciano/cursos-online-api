@@ -157,7 +157,7 @@ Unicidade composta (`curso_id`, `usuario_id`, `permissao`) declarada em JPA. Per
 
 Tabela: `turma`.
 
-Oferta de uma disciplina em um período letivo. O professor pode ser vinculado depois da criação.
+Ocorrência de uma disciplina em um período letivo. O professor pode ser vinculado depois da criação.
 
 | Atributo | Tipo Java | Coluna | Obrigatório | Regra |
 | --- | --- | --- | --- | --- |
@@ -192,7 +192,7 @@ A exclusão de turma é bloqueada explicitamente pelo service se houver enturma�
 | SEMESTRE | 6 | 100 |
 | ANUAL | 12 | 200 |
 
-Esses valores estão definidos no enum; sua aplicação como validação não foi comprovada.
+Esses valores estão definidos no enum; Conforme as regras mínimas estabelecidas pela legislação considerar cada intervalo como válido no calendário e período acadêmico.
 
 O status é calculado pela data atual (`LocalDate.now()`), na seguinte ordem:
 
