@@ -14,6 +14,7 @@ Projeto Final da disciplina de Backend (Engenharia de Software, SATC).
 - [Tecnologias](#tecnologias)
 - [Arquitetura](#arquitetura)
 - [Entidades](#entidades)
+- [Migrations](#migrations)
 - [Rotas](#rotas)
 - [Como executar](#como-executar)
 - [Situação do projeto](#situação-do-projeto)
@@ -117,20 +118,20 @@ flowchart TD
 
 **Segurança — Carta C4: Guardião.** A autenticação utiliza JWT Bearer (HS256), com verificação de e-mail antes da criação da credencial, BCrypt, controle de tentativas e bloqueio temporário. O segundo fator TOTP é opcional e utiliza códigos de seis dígitos com períodos de 30 segundos. O segredo TOTP é criptografado com AES-256-GCM e o QR Code é gerado localmente pelo ZXing. O login com 2FA retorna um JWT de desafio de cinco minutos, sem papéis institucionais; apenas tokens com escopo `acesso` podem acessar os recursos protegidos. O último passo TOTP aceito é registrado para impedir reutilização. A configuração do autenticador expira em dez minutos. A chave JWT pode ser persistida automaticamente; a chave AES deve ser configurada e preservada separadamente. A autorização combina papéis institucionais (RBAC), relacionamento com o recurso (ReBAC) e atributos como a situação de publicação (ABAC). Os controllers protegidos utilizam `@PreAuthorize`; as políticas contextuais do domínio complementam essas verificações. As permissões de curso podem ser concedidas e revogadas pela administração para permitir planejamento colaborativo entre coordenadores.
 
+A recuperação de senha usa operações do tipo `RECUPERACAO_SENHA`, distintas de `CRIACAO_CONTA`, com código de seis dígitos armazenado como hash, validade de 15 minutos e invalidação após três erros. O envio é limitado pelo `RecuperacaoSenhaLimiteService`, e a resposta de solicitação é genérica. A alteração da senha conclui a operação, atualiza a credencial e incrementa `versao_token`. Tokens de acesso e de desafio devem carregar a versão vigente; o decoder compara essa versão com a credencial persistida. A alteração da senha não desativa o TOTP. A validação concorrente da versão após o bloqueio da credencial ainda deve ser revisada.
+
 Cursos nascem em planejamento. Cursos publicados e suas grades ficam visíveis aos membros da instituição; cursos em planejamento permanecem restritos aos responsáveis autorizados e administradores. As permissões delegáveis são `VISUALIZAR`, `EDITAR_CURSO`, `EDITAR_GRADE`, `PUBLICAR` e `REMOVER`.
 
-**Mapa da estrutura.** Os estados indicam a estrutura documentada nas implementações discutidas e no OpenAPI fornecido, não uma certificação de testes executados. As migrations V006 (grade de horários), V007 (unidade de duração) e V008 (TOTP) foram conferidas na branch `main`.
+**Mapa da estrutura.** Os estados indicam a estrutura documentada nas implementações discutidas e no OpenAPI fornecido, não uma certificação de testes executados. O histórico de migrations está descrito na seção Migrations. As alterações de recuperação de senha foram incorporadas ao mapa abaixo.
 
 | Entidade | Migration | Model | Repository | DTOs | Mapper | Service | Controller |
 |---|---|---|---|---|---|---|---|
 | Usuario | V001 (identidade) | `Usuario`, implementada | `UsuarioRepository` | `UsuarioRequest`, `UsuarioUpdateRequest`, `UsuarioResponse` | Conversão de usuário | `UsuarioService` | `UsuarioController` |
-| UsuarioCredencial | V001 | `UsuarioCredencial` | `UsuarioCredencialRepository` | DTOs de autenticação | `UsuarioCredencialMapper` | `AuthService` | `AuthController` |
-| OperacaoPendente | V006 | `OperacaoPendente` | `OperacaoPendenteRepository` | `RegisterRequest`, `VerifyEmailRequest`, `ResendVerificationRequest` | Conversão interna | `AuthService` | `AuthController` |
-| AvisoSegurancaEnvio | V007 | `AvisoSegurancaEnvio` | `AvisoSegurancaEnvioRepository` | Interno | — | `AvisoSegurancaService` | `AuthController` |
-| Curso | V002 | `Curso` | `CursoRepository` | `CursoRequest`, `CursoUpdateRequest`, `CursoResponse`, `CursoDetalheResponse`, `CursoDonoResponse` | `CursoMapper` | `CursoService` | `CursoController` |
-| Disciplina | V002 | `Disciplina` | `DisciplinaRepository` | `DisciplinaRequest`, `DisciplinaUpdateRequest`, `DisciplinaResponse` | `DisciplinaMapper` | `DisciplinaService` | `DisciplinaController` |
+| UsuarioCredencial | V001, V011 | `UsuarioCredencial` | `UsuarioCredencialRepository` | DTOs de autenticação | `UsuarioCredencialMapper` | `UsuarioCredencialService`, `AuthService` | `AuthController` |
+| OperacaoPendente | V009, V010 | `OperacaoPendente` | `OperacaoPendenteRepository` | `RegisterRequest`, `VerifyEmailRequest`, `ResendVerificationRequest`, `ForgotPasswordRequest`, `ChangePasswordRequest` | Conversão interna | `OperacaoPendenteService`, `AuthService` | `AuthController` |
+| AvisoSegurancaEnvio | V010 | `AvisoSegurancaEnvio` | `AvisoSegurancaEnvioRepository` | Interno | — | `AvisoSegurancaService` | Indireto, via `AuthController` |
+| RecuperacaoSenhaLimite | V011 | `RecuperacaoSenhaLimite` (nome da classe a confirmar) | A confirmar | Interno | — | `RecuperacaoSenhaLimiteService` | Indireto, via `AuthController` |
 | UsuarioTotp | V008 | `UsuarioTotp` | `UsuarioTotpRepository` | `TotpConfigurarRequest`, `TotpConfiguracaoResponse`, `TotpAtivarRequest`, `TotpDesativarRequest`, `TotpStatusResponse`, `LoginSegundoFatorRequest` | Conversão no serviço; `AuthMapper` para login | `TotpService`, `AuthService` | `TotpController`, `AuthController` |
-| RegistroPendente | V001 | `RegistroPendente` | `RegistroPendenteRepository` | `RegisterRequest`, `VerifyEmailRequest`, `ResendVerificationRequest` | Conversão interna | `AuthService` | `AuthController` |
 | Curso | V002, V003, V007 | `Curso` | `CursoRepository` | `CursoRequest`, `CursoUpdateRequest`, `CursoResponse`, `CursoDetalheResponse`, `CursoDonoResponse` | `CursoMapper` | `CursoService` | `CursoController` |
 | Disciplina | V002, V003 | `Disciplina` | `DisciplinaRepository` | `DisciplinaRequest`, `DisciplinaUpdateRequest`, `DisciplinaResponse` | `DisciplinaMapper` | `DisciplinaService` | `DisciplinaController` |
 | GradeCurso | V002 | `GradeCurso` | `GradeCursoRepository` | `GradeCursoRequest`, `GradeCursoUpdateRequest`, `GradeCursoResponse` | `GradeCursoMapper` | `GradeCursoService` | `GradeCursoController` |
@@ -147,14 +148,12 @@ Classes compartilhadas: `PageResponse` e `PageMapper` (paginação), `ErroDTO`, 
 
 | Entidade | O que representa | Como se relaciona |
 |---|---|---|
-| **Usuario** | Identidade de uma pessoa na plataforma, com papéis institucionais | Possui papéis, credencial e registros de ativação; pode ser aluno, professor, coordenador ou administrador |
-| **UsuarioCredencial** | Credencial de acesso e controle de tentativas de autenticação | Usuario (1:1) |
 | **OperacaoPendente** | Solicitação de criação de conta ou recuperação de senha | Usuario (N:1) |
 | **AvisoSegurancaEnvio** | Registro de avisos de segurança enviados para limitar a frequência | Usuario (N:1) |
-| **Usuario** | Identidade de uma pessoa na plataforma, com papéis institucionais | Possui papéis, credencial, configuração TOTP e registro de ativação; pode ser aluno, professor, coordenador ou administrador |
-| **UsuarioCredencial** | Credencial de acesso e controle de tentativas de autenticação | Usuario (1:0..1) |
+| **RecuperacaoSenhaLimite** | Controle persistente da frequência de solicitações de recuperação de senha | Associação com usuário/e-mail; cardinalidade e FK a confirmar no SQL |
+| **Usuario** | Identidade de uma pessoa na plataforma, com papéis institucionais | Possui papéis, credencial, configuração TOTP e operações pendentes; pode ser aluno, professor, coordenador ou administrador |
+| **UsuarioCredencial** | Credencial de acesso e controle de tentativas de autenticação e versão dos tokens JWT | Usuario (1:0..1) |
 | **UsuarioTotp** | Configuração do autenticador TOTP, segredo criptografado, último passo e datas de configuração e ativação | Usuario (1:0..1); FK para UsuarioCredencial no banco |
-| **RegistroPendente** | Solicitação de ativação de acesso e verificação de e-mail | Usuario (1:1 no modelo inicial) |
 | **Curso** | Formação acadêmica oferecida pela instituição | Usuario responsável (N:1), GradeCurso, Matricula e CursoPermissao (1:N) |
 | **Disciplina** | Componente curricular reutilizável | Usuario responsável (N:1), GradeCurso e Turma (1:N) |
 | **GradeCurso** | Composição curricular, fase e carga horária da disciplina no curso | Curso e Disciplina (N:1) |
@@ -169,7 +168,8 @@ Classes compartilhadas: `PageResponse` e `PageMapper` (paginação), `ErroDTO`, 
 erDiagram
     USUARIO ||--o| USUARIO_CREDENCIAL : possui
     USUARIO_CREDENCIAL ||--o| USUARIO_TOTP : protege
-    USUARIO ||--o| REGISTRO_PENDENTE : solicita
+    USUARIO ||--o{ OPERACAO_PENDENTE : solicita
+    USUARIO ||--o{ AVISO_SEGURANCA_ENVIO : recebe
     USUARIO ||--o{ CURSO : responsavel
     USUARIO ||--o{ DISCIPLINA : responsavel
     USUARIO ||--o{ CURSO_PERMISSAO : recebe
@@ -191,17 +191,39 @@ A matrícula é realizada no curso, enquanto a enturmação vincula uma matrícu
 
 Os cursos possuem os estados `EM_PLANEJAMENTO` e `PUBLICADO`. O estado da turma é calculado pelas suas datas: `AGENDADA`, `PLANEJAMENTO`, `EM_ANDAMENTO`, `FINALIZACAO` e `ENCERRADA`. A enturmação possui os estados `ENTURMADO`, `CURSANDO`, `APROVADO`, `REPROVADO`, `AFASTADO` e `CANCELADO`.
 
+A entidade RegistroPendente pertence ao histórico da V001 e foi substituída por OperacaoPendente na V009. O diagrama omite a cardinalidade de recuperacao_senha_limite até a confirmação do SQL.
+
 Atributos, tipos e detalhes adicionais devem ser mantidos em [modelo-de-dominio.md](api-curso-online/docs/modelo-de-dominio.md), que também precisa acompanhar a nova modelagem.
+
+## Migrations
+
+As migrations ficam em `api-curso-online/src/main/resources/db/migration` (ou `src/main/resources/db/migration` a partir do módulo da API). O Flyway aplica as versões em ordem e registra o histórico em `flyway_schema_history`.
+
+| Versão | Arquivo | Finalidade |
+|---|---|---|
+| V001 | `V001__identidade_acesso.sql` | Usuários, papéis, credenciais, registro pendente e administrador inicial. |
+| V002 | `V002__criar_dominio_academico.sql` | Curso, disciplina, grade curricular, matrícula, turma, enturmação e planejamento. |
+| V003 | `V003__autorizacao_academica.sql` | Status do curso, dono da disciplina e permissões de curso. |
+| V004 | `V004__tornar_professor_turma_opcional.sql` | Professor opcional na turma. |
+| V005 | `V005__adicionar_status_enturmacao.sql` | Status da enturmação. |
+| V006 | `V006__criar_grade_horario_turma.sql` | Grade semanal de horários, restrições e índice. |
+| V007 | `V007__adicionar_unidade_duracao_curso.sql` | Unidade de duração do curso; registros anteriores recebem MES. |
+| V008 | `V008__criar_usuario_totp.sql` | Configuração TOTP, com FK para usuario_credencial e exclusão em cascata. |
+| V009 | `V009__generalizar_operacao_pendente.sql` | Substituição de registro_pendente por operacao_pendente, com ID próprio e tipo de operação. |
+| V010 | `V010__seguranca_operacoes_pendentes.sql` | Segurança das operações pendentes e controle de avisos e solicitações. |
+| V011 | `V011__recuperacao_senha.sql` | Persistência do controle de recuperação de senha e versionamento da credencial JWT. |
+
+As descrições de V009 a V011 refletem os nomes dos arquivos, o serviço de autenticação e o schema observado; a distribuição exata das alterações deve ser conferida no SQL. A tabela `recuperacao_senha_limite` existe no banco, mas suas restrições e cardinalidade ainda precisam ser verificadas. Não altere migrations já aplicadas: novas alterações devem receber uma versão posterior.
 
 ## Rotas
 
 ### As que já funcionam
 
-A relação abaixo reúne as operações do contrato acadêmico fornecido e as rotas de horários e autenticação em dois fatores conferidas nos controllers da branch `main`. A presença no contrato não comprova, isoladamente, a execução bem-sucedida de cada rota.
+A relação abaixo reúne as operações do contrato acadêmico fornecido e as rotas de horários e autenticação em dois fatores conferidas nos controllers da branch `main`. Inclui também as duas rotas públicas de recuperação de senha identificadas na configuração de segurança e no serviço; seus status devem ser conferidos no controller. A presença no contrato não comprova, isoladamente, a execução bem-sucedida de cada rota.
 
 As listagens paginadas utilizam `page`, `size` e `sort`, com página inicial 0 e tamanho padrão 10. A ordenação é opcional. As respostas paginadas utilizam `PageResponse`, com `content`, `page`, `size`, `totalElements` e `totalPages`. As listagens de grade curricular, permissões e horários retornam listas simples.
 
-As rotas de registro, verificação de e-mail e login (incluindo `/auth/login/2fa`) são públicas. As rotas de gerenciamento de 2FA e as demais rotas protegidas exigem JWT Bearer com escopo `acesso` e as permissões aplicáveis.
+As rotas de registro, verificação de e-mail e login (incluindo `/auth/login/2fa`), solicitação de recuperação e redefinição de senha são públicas. As rotas de gerenciamento de 2FA e as demais rotas protegidas exigem JWT Bearer com escopo `acesso` e as permissões aplicáveis.
 
 **Autenticação**
 
@@ -210,6 +232,8 @@ As rotas de registro, verificação de e-mail e login (incluindo `/auth/login/2f
 | `POST` | `/auth/verify-email` | Verificar e-mail | — | `200` | `400`, `429` |
 | `POST` | `/auth/resend-verification` | Reenviar código de verificação | — | `202` | `400`, `429` |
 | `POST` | `/auth/register` | Requisitar criação de conta | — | `202` | `400`, `429` |
+| `POST` | `/auth/forgot-password` | Solicitar ou reenviar código de recuperação, com resposta genérica | — | `202` | `400` |
+| `POST` | `/auth/change-password` | Redefinir senha mediante código de recuperação | — | `204` | `400` |
 | `POST` | `/auth/login` | Validar senha e emitir acesso ou desafio | — | `200`, `202` | `400`, `401`, `429` |
 | `POST` | `/auth/login/2fa` | Confirmar desafio e código TOTP | — | `200` | `400`, `401`, `429` |
 | `GET` | `/auth/2fa/status` | Consultar estado do segundo fator | — | `200` | `401`, `403` |
@@ -330,7 +354,7 @@ Exemplo de criação de curso (contrato atual):
 
 ```http
 POST /cursos
-Authorization: Bearer \<token>
+Authorization: Bearer <token>
 Content-Type: application/json
 {
   "nome": "Desenvolvimento Backend",
@@ -386,7 +410,7 @@ As exceções de negócio e de recurso não encontrado utilizam o formato `ErroD
 
 O contrato OpenAPI deve permanecer sincronizado com o tratamento centralizado de exceções. Os códigos da tabela incluem erros esperados pelas regras de negócio, mesmo quando não declarados explicitamente nas anotações Swagger.
 
-O contrato completo está disponível em `/v3/api-docs` e deverá ser refletido em [docs/contrato-da-api.md](docs/contrato-da-api.md).
+O contrato completo está disponível em `/v3/api-docs` e deverá ser refletido em [docs/contrato-da-api.md](api-curso-online/docs/contrato-da-api.md).
 
 ## Como executar
 
@@ -448,8 +472,8 @@ Com a API no ar:
 
 | Endereço | O que é |
 |---|---|
-| \<http://localhost:8080/swagger-ui.html> | Swagger UI, documentação interativa com Try it out |
-| \<http://localhost:8080/v3/api-docs> | Contrato OpenAPI em JSON |
+| <http://localhost:8080/swagger-ui.html> | Swagger UI, documentação interativa com Try it out |
+| <http://localhost:8080/v3/api-docs> | Contrato OpenAPI em JSON |
 
 ### Autenticação Padrão
 
@@ -530,14 +554,42 @@ endpoints protegidos da aplicação.
 
   Sua substituição impede a validação dos autenticadores já cadastrados.
 
+### Recuperação de senha
+
+1. Execute `POST /auth/forgot-password` com o e-mail cadastrado:
+
+```json
+{
+  "email": "pessoa@example.com"
+}
+```
+
+A resposta esperada é `202 Accepted`, com mensagem genérica, inclusive quando a conta não existe ou o envio não é permitido naquele momento. No modo `console`, consulte o código de recuperação no terminal quando houver envio.
+
+2. Execute `POST /auth/change-password`:
+
+```json
+{
+  "email": "pessoa@example.com",
+  "codigo": "123456",
+  "novaSenha": "NovaSenhaSegura!2030"
+}
+```
+
+A resposta esperada é `204 No Content`. O código expira em 15 minutos e é invalidado após três tentativas incorretas. A nova senha deve respeitar a política de senhas da aplicação. A operação concluída não pode ser reutilizada. Um aviso de alteração de senha é solicitado ao serviço de e-mail; falhas de envio são registradas no log.
+
+3. Realize novo login. Os JWTs emitidos com versões anteriores da credencial são rejeitados. Caso o TOTP esteja ativo, conclua também `/auth/login/2fa` com um novo desafio.
+
+Os status HTTP das duas rotas de recuperação são os previstos no fluxo; devem ser conferidos no controller e no OpenAPI atualizado. Não é necessário desativar o segundo fator para recuperar a senha.
+
 ## Situação do projeto
 
 | Parte | Situação |
 |---|---|
 | Desenho | Modelo acadêmico e regras RN-01 a RN-12 documentados; leitura de turma considera papel, vínculo e período. |
-| Estrutura | Camadas acadêmicas e de identidade organizadas; 66 operações relacionadas na seção Rotas; migrations V006 a V008 incluem horários, unidade de duração e TOTP. |
-| API e regras | RN-07 a RN-12, início em lote, consultas por papel e bloqueios de exclusão incorporados à documentação. Grade de horários exercitada por script HTTP (47 verificações aprovadas, uma não executada). Não há suíte automatizada de testes Maven confirmada. A validação de conflitos em alterações de professor/datas e redução de vagas ainda deve ser revisada. |
-| Segurança | JWT Bearer, papéis, delegação de permissões, autorização contextual, verificação de e-mail, bloqueio de tentativas, TOTP validado com aplicativo autenticador e criptografia AES-GCM. Recuperação de senha em desenvolvimento; consumo único do desafio e revogação de sessões pendentes. WebAuthn e multi-tenancy não fazem parte da implementação atual. |
+| Estrutura | Camadas acadêmicas e de identidade organizadas; 68 operações relacionadas na seção Rotas; migrations V001 a V011 identificadas, com V012 ainda a confirmar. |
+| API e regras | RN-07 a RN-12, início em lote, consultas por papel e bloqueios de exclusão incorporados à documentação. Grade de horários exercitada por script HTTP (47 verificações aprovadas, uma não executada). Há testes unitários de autenticação e recuperação de senha; a execução integral da suíte Maven não foi confirmada. A validação de conflitos em alterações de professor/datas e redução de vagas ainda deve ser revisada. |
+| Segurança | JWT Bearer, papéis, delegação de permissões, autorização contextual, verificação de e-mail, bloqueio de tentativas, TOTP validado com aplicativo autenticador e criptografia AES-GCM. Recuperação de senha implementada, com limite de envio, código temporário e versionamento JWT. Integração do versionamento com TOTP em revisão; consumo único do desafio e revalidação da versão sob bloqueio ainda pendentes. WebAuthn e multi-tenancy não fazem parte da implementação atual. |
 | Documentação | README atualizado com base no contrato fornecido, nas configurações e nos controllers conferidos na branch `main`. Documentos complementares e anotações de erros devem acompanhar a versão atual. |
 
 ## Documentação
@@ -545,7 +597,7 @@ endpoints protegidos da aplicação.
 | Documento | O que tem |
 |---|---|
 | [Modelo de domínio](api-curso-online/docs/modelo-de-dominio.md) | Entidades, relacionamentos, diagrama das tabelas, migrations e detalhamento das alterações de código. |
-| [Contrato da API](docs/contrato-da-api.md) | Rotas, DTOs, exemplos de JSON e erros; sincronizar com o OpenAPI atual. |
-| [Autoavaliação](docs/autoavaliacao.md) | Critérios da revisão do código, marcados pelo grupo. |
+| [Contrato da API](api-curso-online/docs/contrato-da-api.md) | Rotas, DTOs, exemplos de JSON e erros; sincronizar com o OpenAPI atual. |
+| [Autoavaliação](api-curso-online/docs/autoavaliacao.md) | Critérios da revisão do código, marcados pelo grupo. |
 | [Swagger UI](http://localhost:8080/swagger-ui.html) | Documentação interativa da API em execução. |
 | [OpenAPI JSON](http://localhost:8080/v3/api-docs) | Contrato gerado pela aplicação em execução. |
