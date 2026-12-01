@@ -1,0 +1,1 @@
+Isso não é um teste formal de integração, unitário ou e2e. Apenas um script `.sh` para testar rapidamente requisições que demoraria ser feito manualmente no swagger.

@@ -2,7 +2,10 @@
 
 Sistema destinado a uma instituição de ensino e cursos técnicos, permitindo que estudantes com acesso à internet possam estudar a distância, independentemente de sua localização geográfica. A plataforma oferece gerenciamento acadêmico institucional nas modalidades EAD e REMOTO.
 
-Projeto Final da disciplina de Backend (Engenharia de Software, SATC). **Etapa 1: arquitetura do backend e implementação da API.**
+Projeto Final da disciplina de Backend (Engenharia de Software, SATC). 
+
+- **Etapa 1: arquitetura do backend e implementação da API.**
+- **Etapa 2: carta guardião c4 - implementar fluxo de autenticação e autorização para garantir segurança.**
 
 ## Índice
 
@@ -72,7 +75,7 @@ A RN-07 exige `unidadeDuracao` (`DIA`, `SEMANA`, `MES` ou `ANO`) no cadastro e p
 
 - Geração automática de horários, tratamento de conflitos de alunos e materialização de aulas individuais a partir da grade semanal.
 - Exigência de cadastro do PPC (Projeto Pedagógico de Curso) como condição para publicação de cursos.
-- Funcionalidades de ensino não demonstradas no contrato atual, como entrega de atividades, videoconferência e lançamento de notas detalhadas.
+- Funcionalidades de ensino não demonstradas no contrato e implementação atual, como entrega de atividades, videoconferência e lançamento de notas detalhadas.
 
 ## Tecnologias
 
