@@ -27,6 +27,8 @@
         <java.version>25</java.version>
         <!-- Faz o Maven tratar os arquivos de texto como UTF-8. -->
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+        <zxing.version>3.5.4</zxing.version>
     </properties>
 
     <dependencies>
@@ -92,6 +94,13 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+
+        <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>core</artifactId>
+            <version>${zxing.version}</version>
+        </dependency>
+
 
         <dependency>
             <groupId>org.springframework.boot</groupId>

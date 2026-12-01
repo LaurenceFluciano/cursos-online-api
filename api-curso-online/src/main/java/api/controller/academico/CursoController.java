@@ -15,7 +15,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 import org.springdoc.core.annotations.ParameterObject;
 
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 
@@ -100,6 +99,8 @@ public class CursoController {
         summary = "Cadastrar curso",
         description = """
             Cria um curso inicialmente em planejamento.
+            A duração deve incluir a unidade DIA, SEMANA, MES ou ANO,
+            e a carga horária não pode ultrapassar o limite convertido.
             O usuário responsável é identificado automaticamente
             pela autenticação.
             """
@@ -164,7 +165,7 @@ public class CursoController {
         @ApiResponse(responseCode = "401", description = "Não autenticado"),
         @ApiResponse(responseCode = "403", description = "Permissão insuficiente"),
         @ApiResponse(responseCode = "404", description = "Curso não encontrado"),
-        @ApiResponse(responseCode = "409", description = "Curso possui vínculos que impedem sua remoção")
+        @ApiResponse(responseCode = "400", description = "Curso possui vínculos que impedem sua remoção")
     })
     public ResponseEntity<Void> remover(
             @Parameter(description = "Identificador do curso", example = "1")

@@ -65,6 +65,28 @@ public class GradeCursoController {
         );
     }
 
+    @GetMapping("/{idGrade}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR', 'PROFESSOR', 'ALUNO')")
+    @Operation(
+        summary = "Consultar item da grade",
+        description = "Retorna um item específico que pertence à grade do curso informado."
+    )
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Item da grade encontrado"),
+        @ApiResponse(responseCode = "401", description = "Não autenticado"),
+        @ApiResponse(responseCode = "403", description = "Acesso negado"),
+        @ApiResponse(responseCode = "404", description = "Curso ou item da grade não encontrado")
+    })
+    public ResponseEntity<GradeCursoResponse> buscarPorId(
+            @Parameter(description = "Identificador do curso", example = "1")
+            @PathVariable Long idCurso,
+
+            @Parameter(description = "Identificador do item da grade", example = "3")
+            @PathVariable Long idGrade
+    ) {
+        return ResponseEntity.ok(service.buscarPorId(idCurso, idGrade));
+    }
+
     @PostMapping
     @Operation(
         summary = "Adicionar disciplina à grade",
@@ -144,7 +166,7 @@ public class GradeCursoController {
         @ApiResponse(responseCode = "401", description = "Não autenticado"),
         @ApiResponse(responseCode = "403", description = "Permissão insuficiente"),
         @ApiResponse(responseCode = "404", description = "Curso ou item da grade não encontrado"),
-        @ApiResponse(responseCode = "409", description = "Existem impedimentos para a remoção")
+        @ApiResponse(responseCode = "400", description = "Disciplina da grade vinculada a uma turma existente")
     })
     public ResponseEntity<Void> remover(
             @Parameter(description = "Identificador do curso", example = "1")

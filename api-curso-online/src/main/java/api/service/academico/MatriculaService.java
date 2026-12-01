@@ -11,14 +11,15 @@ import api.model.academico.Matricula;
 import api.model.identidade.Usuario;
 
 import api.repository.academico.CursoRepository;
+import api.repository.academico.EnturmacaoRepository;
 import api.repository.academico.MatriculaRepository;
 import api.repository.identidade.UsuarioRepository;
+import api.service.RecursoNaoEncontradoException;
+import api.service.RegraDeNegocioException;
 
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @Transactional(readOnly = true)
@@ -27,15 +28,18 @@ public class MatriculaService {
     private final MatriculaRepository repository;
     private final CursoRepository cursoRepository;
     private final UsuarioRepository usuarioRepository;
+    private final EnturmacaoRepository enturmacaoRepository;
 
     public MatriculaService(
             MatriculaRepository repository,
             CursoRepository cursoRepository,
-            UsuarioRepository usuarioRepository
+            UsuarioRepository usuarioRepository,
+            EnturmacaoRepository enturmacaoRepository
     ) {
         this.repository = repository;
         this.cursoRepository = cursoRepository;
         this.usuarioRepository = usuarioRepository;
+        this.enturmacaoRepository = enturmacaoRepository;
     }
 
     public PageResponse<MatriculaResponse> listar(
@@ -68,8 +72,7 @@ public class MatriculaService {
 
         Usuario aluno = usuarioRepository
                 .findById(request.alunoId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Aluno não encontrado."
                 ));
 
@@ -112,14 +115,19 @@ public class MatriculaService {
                 idMatricula
         );
 
+        if (enturmacaoRepository.existsByMatriculaId(idMatricula)) {
+            throw new RegraDeNegocioException(
+                    "A matrícula não pode ser removida enquanto possuir enturmações."
+            );
+        }
+
         repository.delete(matricula);
     }
 
     private Curso buscarCurso(Long idCurso) {
 
         return cursoRepository.findById(idCurso)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Curso não encontrado."
                 ));
     }
@@ -130,8 +138,7 @@ public class MatriculaService {
     ) {
         return repository
                 .findByIdAndCursoId(idMatricula, idCurso)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Matrícula não encontrada neste curso."
                 ));
     }

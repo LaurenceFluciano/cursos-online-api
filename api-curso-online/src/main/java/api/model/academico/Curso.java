@@ -23,6 +23,10 @@ public class Curso {
     @Column(nullable = false)
     private Integer duracao;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "unidade_duracao", nullable = false)
+    private EnumUnidadeDuracao unidadeDuracao;
+
     @Column(name = "carga_horaria", nullable = false)
     private Integer cargaHoraria;
 
@@ -45,6 +49,7 @@ public class Curso {
             String descricao,
             String grau,
             Integer duracao,
+            EnumUnidadeDuracao unidadeDuracao,
             Integer cargaHoraria,
             Usuario dono
     ) {
@@ -52,6 +57,7 @@ public class Curso {
         this.setDescricao(descricao);
         this.setGrau(grau);
         this.setDuracao(duracao);
+        this.setUnidadeDuracao(unidadeDuracao);
         this.setCargaHoraria(cargaHoraria);
         this.setDono(dono);
     }
@@ -78,6 +84,10 @@ public class Curso {
         return duracao;
     }
 
+    public EnumUnidadeDuracao getUnidadeDuracao() {
+        return unidadeDuracao;
+    }
+
     public Integer getCargaHoraria() {
         return cargaHoraria;
     }
@@ -102,6 +112,10 @@ public class Curso {
 
     public void setDuracao(Integer duracao) {
         this.duracao = duracao;
+    }
+
+    public void setUnidadeDuracao(EnumUnidadeDuracao unidadeDuracao) {
+        this.unidadeDuracao = unidadeDuracao;
     }
 
     public void setCargaHoraria(Integer cargaHoraria) {

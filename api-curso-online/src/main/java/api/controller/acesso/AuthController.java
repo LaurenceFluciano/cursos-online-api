@@ -149,13 +149,24 @@ public class AuthController {
     @PostMapping("/login")
     @Operation(
         summary = "Autenticar usuário",
-        description = "Autentica um usuário com acesso ativo "
-            + "e retorna um token JWT Bearer."
+        description = """
+            Valida as credenciais do usuário.
+
+            Caso a autenticação em dois fatores esteja ativa,
+            retorna um desafio temporário que deverá ser
+            confirmado em POST /auth/login/2fa.
+
+            Caso contrário, retorna diretamente o JWT de acesso.
+            """
     )
     @ApiResponses({
         @ApiResponse(
             responseCode = "200",
             description = "Autenticação realizada"
+        ),
+        @ApiResponse(
+            responseCode = "202",
+            description = "Segundo fator de autenticação necessário"
         ),
         @ApiResponse(
             responseCode = "400",
@@ -173,8 +184,53 @@ public class AuthController {
     public ResponseEntity<LoginResponse> login(
             @RequestBody @Valid LoginRequest request
     ) {
+
+        LoginResponse response = authService.login(request);
+
+        if (response.segundoFatorPendente()) {
+            return ResponseEntity.accepted().body(response);
+        }
+
+        return ResponseEntity.ok(response);
+    }
+
+
+
+    @PostMapping("/login/2fa")
+    @Operation(
+        summary = "Confirmar segundo fator de autenticação",
+        description = """
+            Conclui uma autenticação pendente mediante
+            a validação do desafio temporário e do código
+            TOTP gerado pelo aplicativo autenticador.
+
+            Somente após a confirmação será emitido
+            o token JWT de acesso.
+            """
+    )
+    @ApiResponses({
+        @ApiResponse(
+            responseCode = "200",
+            description = "Autenticação concluída"
+        ),
+        @ApiResponse(
+            responseCode = "400",
+            description = "Dados inválidos"
+        ),
+        @ApiResponse(
+            responseCode = "401",
+            description = "Desafio ou código inválido, expirado ou já utilizado"
+        ),
+        @ApiResponse(
+            responseCode = "429",
+            description = "Limite de tentativas excedido"
+        )
+    })
+    public ResponseEntity<LoginResponse> confirmarSegundoFator(
+            @RequestBody @Valid LoginSegundoFatorRequest request
+    ) {
         return ResponseEntity.ok(
-                authService.login(request)
+                authService.confirmarSegundoFator(request)
         );
     }
 }

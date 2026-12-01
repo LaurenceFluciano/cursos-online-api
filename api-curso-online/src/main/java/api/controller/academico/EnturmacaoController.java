@@ -25,6 +25,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/turmas/{idTurma}/alunos")
 @Tag(
@@ -55,12 +57,15 @@ public class EnturmacaoController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR', 'PROFESSOR')")
     @Operation(
         summary = "Listar alunos da turma",
         description = """
             Lista os alunos enturmados, incluindo seus dados
             cadastrais, matrículas e situações acadêmicas.
+
+            Administradores e coordenadores responsáveis têm acesso completo.
+            O professor vinculado consulta a turma em planejamento ou em andamento.
             """
     )
     @ApiResponses({
@@ -83,7 +88,7 @@ public class EnturmacaoController {
     }
 
     @GetMapping("/{idEnturmacao}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR', 'PROFESSOR', 'ALUNO')")
     @Operation(
         summary = "Consultar aluno enturmado",
         description = """
@@ -113,7 +118,7 @@ public class EnturmacaoController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
     @Operation(
         summary = "Enturmar aluno",
         description = """
@@ -143,7 +148,7 @@ public class EnturmacaoController {
     }
 
     @PostMapping("/{idEnturmacao}/iniciar")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
     @Operation(
         summary = "Iniciar disciplina",
         description = """
@@ -176,8 +181,54 @@ public class EnturmacaoController {
         );
     }
 
+    @PostMapping("/iniciar")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
+    @Operation(
+        summary = "Iniciar várias disciplinas",
+        description = """
+            Inicia as enturmações selecionadas ou todas as que ainda estão
+            no status ENTURMADO. O campo enturmacaoIds vazio inicia todos
+            os alunos elegíveis. A turma precisa estar EM_ANDAMENTO.
+            """
+    )
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Enturmações iniciadas"),
+        @ApiResponse(responseCode = "400", description = "Status de turma ou aluno incompatível", content = @Content),
+        @ApiResponse(responseCode = "404", description = "Turma ou enturmação não encontrada", content = @Content)
+    })
+    public ResponseEntity<List<EnturmacaoResponse>> iniciarEmLote(
+            @Parameter(description = "Identificador da turma", example = "1")
+            @PathVariable Long idTurma,
+
+            @RequestBody @Valid IniciarEnturmacoesRequest request
+    ) {
+        return ResponseEntity.ok(service.iniciarEmLote(idTurma, request));
+    }
+
+    @GetMapping("/colegas")
+    @PreAuthorize("hasRole('ALUNO')")
+    @Operation(
+        summary = "Consultar colegas da turma",
+        description = "Retorna somente os nomes dos demais alunos enturmados na turma do aluno autenticado."
+    )
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Colegas retornados"),
+        @ApiResponse(responseCode = "403", description = "O aluno não está enturmado nesta turma", content = @Content),
+        @ApiResponse(responseCode = "404", description = "Turma não encontrada", content = @Content)
+    })
+    public ResponseEntity<PageResponse<TurmaColegaResponse>> listarColegas(
+            @Parameter(description = "Identificador da turma", example = "1")
+            @PathVariable Long idTurma,
+
+            @ParameterObject
+            @PageableDefault(size = 10)
+            Pageable pageable
+    ) {
+        return ResponseEntity.ok(service.listarColegas(idTurma, pageable));
+    }
+
     @PostMapping("/{idEnturmacao}/aprovar")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
     @Operation(
         summary = "Aprovar aluno",
         description = """
@@ -211,7 +262,7 @@ public class EnturmacaoController {
     }
 
     @PostMapping("/{idEnturmacao}/reprovar")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
     @Operation(
         summary = "Reprovar aluno",
         description = """
@@ -245,7 +296,7 @@ public class EnturmacaoController {
     }
 
     @PostMapping("/{idEnturmacao}/afastar")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
     @Operation(
         summary = "Afastar aluno",
         description = """
@@ -279,7 +330,7 @@ public class EnturmacaoController {
     }
 
     @PostMapping("/{idEnturmacao}/retornar")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
     @Operation(
         summary = "Registrar retorno do aluno",
         description = """
@@ -313,7 +364,7 @@ public class EnturmacaoController {
     }
 
     @PostMapping("/{idEnturmacao}/cancelar")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
     @Operation(
         summary = "Cancelar enturmação",
         description = """
@@ -348,7 +399,7 @@ public class EnturmacaoController {
     }
 
     @DeleteMapping("/{idEnturmacao}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COORDENADOR')")
     @Operation(
         summary = "Excluir enturmação",
         description = """

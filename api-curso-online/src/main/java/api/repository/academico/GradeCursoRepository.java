@@ -8,6 +8,7 @@ import java.util.*;
 public interface GradeCursoRepository extends JpaRepository<GradeCurso, Long> {
     List<GradeCurso> findAllByCursoId(Long cursoId);
     Optional<GradeCurso> findByIdAndCursoId(Long id, Long cursoId);
+    boolean existsByCursoId(Long cursoId);
 
     @Query("""
         SELECT COALESCE(SUM(g.cargaHoraria), 0)

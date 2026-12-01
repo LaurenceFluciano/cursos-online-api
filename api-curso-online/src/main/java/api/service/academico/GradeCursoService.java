@@ -22,6 +22,7 @@ public class GradeCursoService {
     private final GradeCursoRepository repository;
     private final CursoRepository cursos;
     private final DisciplinaRepository disciplinas;
+    private final TurmaRepository turmas;
     private final UsuarioAtual usuarioAtual;
     private final CursoAuthorization authorization;
 
@@ -29,12 +30,14 @@ public class GradeCursoService {
             GradeCursoRepository repository,
             CursoRepository cursos,
             DisciplinaRepository disciplinas,
+            TurmaRepository turmas,
             UsuarioAtual usuarioAtual,
             CursoAuthorization authorization
     ) {
         this.repository = repository;
         this.cursos = cursos;
         this.disciplinas = disciplinas;
+        this.turmas = turmas;
         this.usuarioAtual = usuarioAtual;
         this.authorization = authorization;
     }
@@ -54,6 +57,18 @@ public class GradeCursoService {
                 .stream()
                 .map(GradeCursoMapper::toResponse)
                 .toList();
+    }
+
+    public GradeCursoResponse buscarPorId(Long idCurso, Long idGrade) {
+        Usuario usuario = usuarioAtual.obter();
+        Curso curso = cursos.findById(idCurso)
+                .orElseThrow(this::cursoNaoEncontrado);
+
+        if (!authorization.podeVisualizar(curso, usuario)) {
+            throw cursoNaoEncontrado();
+        }
+
+        return GradeCursoMapper.toResponse(buscarGrade(idCurso, idGrade));
     }
 
     @Transactional
@@ -102,6 +117,10 @@ public class GradeCursoService {
 
         if (request.disciplinaId() != null) {
 
+            if (!request.disciplinaId().equals(grade.getDisciplina().getId())) {
+                exigirDisciplinaNaoVinculada(grade);
+            }
+
             disciplina = buscarDisciplina(
                     request.disciplinaId()
             );
@@ -132,9 +151,10 @@ public class GradeCursoService {
     ) {
         exigirEdicao(idCurso);
 
-        repository.delete(
-                buscarGrade(idCurso, idGrade)
-        );
+        GradeCurso grade = buscarGrade(idCurso, idGrade);
+        exigirDisciplinaNaoVinculada(grade);
+
+        repository.delete(grade);
     }
 
     // Métodos auxiliares
@@ -165,6 +185,15 @@ public class GradeCursoService {
         if (existe) {
             throw new RegraDeNegocioException(
                     "A disciplina já integra a grade curricular deste curso."
+            );
+        }
+    }
+
+    private void exigirDisciplinaNaoVinculada(GradeCurso grade) {
+        if (turmas.existsByDisciplinaId(grade.getDisciplina().getId())) {
+            throw new RegraDeNegocioException(
+                    "O item da grade não pode ser removido ou trocar de disciplina "
+                    + "enquanto essa disciplina estiver vinculada a uma turma existente."
             );
         }
     }

@@ -2,7 +2,10 @@
 
 Sistema destinado a uma instituição de ensino e cursos técnicos, permitindo que estudantes com acesso à internet possam estudar a distância, independentemente de sua localização geográfica. A plataforma oferece gerenciamento acadêmico institucional nas modalidades EAD e REMOTO.
 
-Projeto Final da disciplina de Backend (Engenharia de Software, SATC). **Etapa 1: arquitetura do backend.**
+Projeto Final da disciplina de Backend (Engenharia de Software, SATC). 
+
+- **Etapa 1: arquitetura do backend e implementação da API.**
+- **Etapa 2: carta guardião c4 - implementar fluxo de autenticação e autorização para garantir segurança.**
 
 ## Índice
 
@@ -45,14 +48,18 @@ Do ponto de vista do estudante, oferece a possibilidade de estudar mesmo morando
 
 | # | Regra | Onde está no código | Rota que usa |
 |---|---|---|---|
-| RN-01 | Unicidade de disciplina na grade curricular: uma mesma disciplina não poderá integrar mais de uma vez a grade curricular de um mesmo curso, independentemente da fase e do status de publicação do curso. | `GradeCursoService`, `GradeCursoRepository` e restrição UNIQUE prevista no banco | `POST /cursos/{idCurso}/grades`, `PATCH /cursos/{idCurso}/grades/{idGrade}` |
+| RN-01 | Unicidade de disciplina na grade curricular: uma mesma disciplina não poderá integrar mais de uma vez a grade curricular de um mesmo curso, independentemente da fase e do status de publicação do curso. | `GradeCursoService`, `GradeCursoRepository` ; restrição UNIQUE adicional no banco ainda a confirmar | `POST /cursos/{idCurso}/grades`, `PATCH /cursos/{idCurso}/grades/{idGrade}` |
 | RN-02 | Consistência da carga horária curricular: um curso somente poderá ser publicado quando a soma das cargas horárias dos componentes de sua grade curricular for igual à carga horária total definida para o curso. Durante o planejamento, divergências são permitidas. | `CursoService.publicar`, `GradeCursoRepository` | `POST /cursos/{id}/publicar` |
 | RN-03 | Período permitido para enturmação: uma turma somente poderá receber novos alunos enquanto estiver agendada ou com as aulas em andamento. | `EnturmacaoService.cadastrar` | `POST /turmas/{idTurma}/alunos` |
 | RN-04 | Situação acadêmica do aluno na turma: a alteração da situação acadêmica do aluno deverá respeitar sua situação atual e o período de execução da turma, conforme as condições detalhadas abaixo. | `EnturmacaoService` | `POST /turmas/{idTurma}/alunos/{idEnturmacao}/{acao}` (seis operações específicas) |
 | RN-05 | Exclusão de enturmação: uma enturmação somente poderá ser excluída antes do início das aulas, desde que o aluno permaneça na situação de enturmado. | `EnturmacaoService.remover` | `DELETE /turmas/{idTurma}/alunos/{idEnturmacao}` |
-| RN-06 | Planejamento acadêmico da turma: somente o professor responsável pela turma poderá elaborar, atualizar ou excluir seu planejamento acadêmico, desde que a turma esteja no período de planejamento ou com as aulas em andamento. | `PlanejamentoService` | `POST`, `PATCH`, `DELETE /turmas/{idTurma}/planejamento` |
-| RN-07 | Compatibilidade entre duração e carga horária do curso: a carga horária total de um curso não poderá ultrapassar a quantidade de horas correspondente à sua duração. | `CursoService` (implementação a confirmar) | `POST /cursos`, `PATCH /cursos/{id}` |
+| RN-06 | Planejamento acadêmico da turma: somente o professor responsável pela turma poderá elaborar ou atualizar seu planejamento acadêmico, desde que a turma esteja no período de planejamento ou com as aulas em andamento. | `PlanejamentoService` | `POST /turmas/{idTurma}/planejamento`, `PATCH /turmas/{idTurma}/planejamento` |
+| RN-07 | Compatibilidade entre duração e carga horária do curso: a carga horária total não poderá ultrapassar a duração convertida em horas. A conversão usa 24 h/dia, 168 h/semana, 720 h/mês e 8.760 h/ano. | `CursoService`, `EnumUnidadeDuracao` | `POST /cursos`, `PATCH /cursos/{id}` |
 | RN-08 | Limite de vagas da turma: uma turma somente poderá receber novos alunos enquanto houver vagas disponíveis. A quantidade de alunos que ocupam vagas não poderá ultrapassar a capacidade estabelecida para a turma. | `EnturmacaoService` | `POST /turmas/{idTurma}/alunos` |
+| RN-09 | Padronização dos horários: os horários de início e término dos períodos de aula deverão respeitar intervalos de cinco minutos, sem segundos ou frações de segundo. | `GradeHorarioTurmaService` | `POST /turmas/{idTurma}/horarios`, `PATCH /turmas/{idTurma}/horarios/{idHorario}` |
+| RN-10 | Consistência dos intervalos: o horário de término de um período de aula deverá ser posterior ao horário de início. | `GradeHorarioTurmaService` | `POST /turmas/{idTurma}/horarios`, `PATCH /turmas/{idTurma}/horarios/{idHorario}` |
+| RN-11 | Exclusividade dos horários da turma: uma turma não poderá possuir períodos de aula sobrepostos, sendo permitidos períodos consecutivos. | `GradeHorarioTurmaService` | `POST /turmas/{idTurma}/horarios`, `PATCH /turmas/{idTurma}/horarios/{idHorario}` |
+| RN-12 | Disponibilidade docente: um professor não poderá ser responsável por aulas simultâneas em diferentes turmas. | `GradeHorarioTurmaService` | `POST /turmas/{idTurma}/horarios`, `PATCH /turmas/{idTurma}/horarios/{idHorario}` |
 
 **Detalhamento da RN-04:**
 
@@ -62,24 +69,25 @@ Do ponto de vista do estudante, oferece a possibilidade de estudar mesmo morando
 - **Retorno:** somente alunos afastados poderão retornar à disciplina enquanto as aulas estiverem em andamento.
 - **Cancelamento:** somente alunos enturmados, cursando ou afastados poderão ter sua enturmação cancelada, desde que a turma ainda não esteja em finalização ou encerrada.
 
-A RN-07 prevê a inclusão da unidade de duração (dia, semana, mês ou ano). O contrato OpenAPI fornecido ainda não contém `unidadeDuracao`; a atualização dos DTOs, da entidade, da migration e da validação precisa ser confirmada. A convenção de conversão de meses e anos em horas também deve ser consolidada.
+A RN-07 exige `unidadeDuracao` (`DIA`, `SEMANA`, `MES` ou `ANO`) no cadastro e permite alterá-la por PATCH. Para meses e anos, usa-se a convenção fixa de 30 e 365 dias; anos bissextos não alteram o limite calculado.
 
 **Fora do escopo:**
 
-- Controle detalhado do cronograma de horários das aulas (dias da semana e horários).
+- Geração automática de horários, tratamento de conflitos de alunos e materialização de aulas individuais a partir da grade semanal.
 - Exigência de cadastro do PPC (Projeto Pedagógico de Curso) como condição para publicação de cursos.
-- Funcionalidades de ensino não demonstradas no contrato atual, como entrega de atividades, videoconferência e lançamento de notas detalhadas.
+- Funcionalidades de ensino não demonstradas no contrato e implementação atual, como entrega de atividades, videoconferência e lançamento de notas detalhadas.
 
 ## Tecnologias
 
 | O quê | Qual |
 |---|---|
 | Linguagem | Java 25 |
-| Framework | Spring Boot 3.5 (Web, Validation, Data JPA) |
+| Framework | Spring Boot 3.5.16 (Web, Validation, Data JPA) |
 | Persistência | Hibernate / Jakarta Persistence |
 | Banco de dados | PostgreSQL 16, em Docker |
 | Migrations | Flyway |
-| Segurança | Spring Security, OAuth2 Resource Server, JWT Bearer, BCrypt |
+| Segurança | Spring Security, OAuth2 Resource Server, JWT Bearer (HS256), BCrypt, TOTP (HMAC-SHA1), AES-256-GCM |
+| QR Code | ZXing Core 3.5.4 (SVG gerado no servidor) |
 | Gerenciamento de dependências | Maven / Maven Wrapper |
 | Documentação da API | springdoc-openapi (Swagger UI), OpenAPI 3.1 |
 
@@ -107,11 +115,11 @@ flowchart TD
     A[Políticas de autorização] --> SV
 ```
 
-**Segurança — Carta C4: Guardião.** A autenticação utiliza JWT Bearer. A autorização combina papéis institucionais (RBAC), relacionamento com o recurso (ReBAC) e atributos como a situação de publicação (ABAC). Os controllers utilizam `@PreAuthorize`; as políticas contextuais do domínio complementam essas verificações. As permissões de curso podem ser concedidas e revogadas pela administração para permitir planejamento colaborativo entre coordenadores.
+**Segurança — Carta C4: Guardião.** A autenticação utiliza JWT Bearer (HS256), com verificação de e-mail antes da criação da credencial, BCrypt, controle de tentativas e bloqueio temporário. O segundo fator TOTP é opcional e utiliza códigos de seis dígitos com períodos de 30 segundos. O segredo TOTP é criptografado com AES-256-GCM e o QR Code é gerado localmente pelo ZXing. O login com 2FA retorna um JWT de desafio de cinco minutos, sem papéis institucionais; apenas tokens com escopo `acesso` podem acessar os recursos protegidos. O último passo TOTP aceito é registrado para impedir reutilização. A configuração do autenticador expira em dez minutos. A chave JWT pode ser persistida automaticamente; a chave AES deve ser configurada e preservada separadamente. A autorização combina papéis institucionais (RBAC), relacionamento com o recurso (ReBAC) e atributos como a situação de publicação (ABAC). Os controllers protegidos utilizam `@PreAuthorize`; as políticas contextuais do domínio complementam essas verificações. As permissões de curso podem ser concedidas e revogadas pela administração para permitir planejamento colaborativo entre coordenadores.
 
 Cursos nascem em planejamento. Cursos publicados e suas grades ficam visíveis aos membros da instituição; cursos em planejamento permanecem restritos aos responsáveis autorizados e administradores. As permissões delegáveis são `VISUALIZAR`, `EDITAR_CURSO`, `EDITAR_GRADE`, `PUBLICAR` e `REMOVER`.
 
-**Mapa da estrutura.** Os estados indicam a estrutura documentada nas implementações discutidas e no OpenAPI fornecido, não uma certificação de testes executados. As migrations são indicadas por versão quando conhecidas; os nomes e a aplicação das versões locais mais recentes devem ser conferidos antes da entrega.
+**Mapa da estrutura.** Os estados indicam a estrutura documentada nas implementações discutidas e no OpenAPI fornecido, não uma certificação de testes executados. As migrations V006 (grade de horários), V007 (unidade de duração) e V008 (TOTP) foram conferidas na branch `main`.
 
 | Entidade | Migration | Model | Repository | DTOs | Mapper | Service | Controller |
 |---|---|---|---|---|---|---|---|
@@ -121,14 +129,19 @@ Cursos nascem em planejamento. Cursos publicados e suas grades ficam visíveis a
 | AvisoSegurancaEnvio | V007 | `AvisoSegurancaEnvio` | `AvisoSegurancaEnvioRepository` | Interno | — | `AvisoSegurancaService` | `AuthController` |
 | Curso | V002 | `Curso` | `CursoRepository` | `CursoRequest`, `CursoUpdateRequest`, `CursoResponse`, `CursoDetalheResponse`, `CursoDonoResponse` | `CursoMapper` | `CursoService` | `CursoController` |
 | Disciplina | V002 | `Disciplina` | `DisciplinaRepository` | `DisciplinaRequest`, `DisciplinaUpdateRequest`, `DisciplinaResponse` | `DisciplinaMapper` | `DisciplinaService` | `DisciplinaController` |
+| UsuarioTotp | V008 | `UsuarioTotp` | `UsuarioTotpRepository` | `TotpConfigurarRequest`, `TotpConfiguracaoResponse`, `TotpAtivarRequest`, `TotpDesativarRequest`, `TotpStatusResponse`, `LoginSegundoFatorRequest` | Conversão no serviço; `AuthMapper` para login | `TotpService`, `AuthService` | `TotpController`, `AuthController` |
+| RegistroPendente | V001 | `RegistroPendente` | `RegistroPendenteRepository` | `RegisterRequest`, `VerifyEmailRequest`, `ResendVerificationRequest` | Conversão interna | `AuthService` | `AuthController` |
+| Curso | V002, V003, V007 | `Curso` | `CursoRepository` | `CursoRequest`, `CursoUpdateRequest`, `CursoResponse`, `CursoDetalheResponse`, `CursoDonoResponse` | `CursoMapper` | `CursoService` | `CursoController` |
+| Disciplina | V002, V003 | `Disciplina` | `DisciplinaRepository` | `DisciplinaRequest`, `DisciplinaUpdateRequest`, `DisciplinaResponse` | `DisciplinaMapper` | `DisciplinaService` | `DisciplinaController` |
 | GradeCurso | V002 | `GradeCurso` | `GradeCursoRepository` | `GradeCursoRequest`, `GradeCursoUpdateRequest`, `GradeCursoResponse` | `GradeCursoMapper` | `GradeCursoService` | `GradeCursoController` |
 | CursoPermissao | V003 | `CursoPermissao` | `CursoPermissaoRepository` | `CursoPermissaoRequest`, `CursoPermissaoResponse` | `CursoPermissaoMapper` | `CursoPermissaoService` | `CursoPermissaoController` |
-| Turma | V002 | `Turma` | `TurmaRepository` | `TurmaRequest`, `TurmaUpdateRequest`, `TurmaResponse`, `TurmaProfessorRequest` e DTOs relacionados | `TurmaMapper` | `TurmaService` | `TurmaController` |
+| Turma | V002, V004 | `Turma` | `TurmaRepository` | `TurmaRequest`, `TurmaUpdateRequest`, `TurmaResponse`, `TurmaProfessorRequest` e DTOs relacionados | `TurmaMapper` | `TurmaService` | `TurmaController` |
 | Matricula | V002 | `Matricula` | `MatriculaRepository` | `MatriculaRequest`, `MatriculaUpdateRequest`, `MatriculaResponse` e DTOs relacionados | `MatriculaMapper` | `MatriculaService` | `MatriculaController` |
-| Enturmacao | V002 | `Enturmacao` | `EnturmacaoRepository` | `EnturmacaoRequest`, `EnturmacaoResponse`, `EnturmacaoTurmaResponse` | `EnturmacaoMapper` | `EnturmacaoService` | `EnturmacaoController` |
+| Enturmacao | V002, V005 | `Enturmacao` | `EnturmacaoRepository` | `EnturmacaoRequest`, `IniciarEnturmacoesRequest`, `EnturmacaoResponse`, `TurmaColegaResponse`, `EnturmacaoTurmaResponse` | `EnturmacaoMapper` | `EnturmacaoService` | `EnturmacaoController` |
+| GradeHorarioTurma | V006 | `GradeHorarioTurma` | `GradeHorarioTurmaRepository` | `GradeHorarioTurmaRequest`, `GradeHorarioTurmaUpdateRequest`, `GradeHorarioTurmaResponse` | `GradeHorarioTurmaMapper` | `GradeHorarioTurmaService` | `GradeHorarioTurmaController` |
 | Planejamento | V002 | `Planejamento` | `PlanejamentoRepository` | `PlanejamentoRequest`, `PlanejamentoUpdateRequest`, `PlanejamentoResponse` | `PlanejamentoMapper` | `PlanejamentoService` | `PlanejamentoController` |
 
-Classes compartilhadas: `PageResponse` e `PageMapper` (paginação), `ErroDTO`, `CampoErroDTO` e `ApiExceptionHandler` (erros), `RecursoNaoEncontradoException` e `RegraDeNegocioException` (exceções de negócio), `UsuarioAtual`, `CursoAuthorization` e `DisciplinaAuthorization` (segurança contextual).
+Classes compartilhadas: `PageResponse` e `PageMapper` (paginação), `ErroDTO`, `CampoErroDTO` e `ApiExceptionHandler` (erros), `RecursoNaoEncontradoException` e `RegraDeNegocioException` (exceções de negócio), `UsuarioAtual`, `CursoAuthorization`, `TurmaAuthorization` e `DisciplinaAuthorization` (segurança contextual).
 
 ## Entidades
 
@@ -138,18 +151,24 @@ Classes compartilhadas: `PageResponse` e `PageMapper` (paginação), `ErroDTO`, 
 | **UsuarioCredencial** | Credencial de acesso e controle de tentativas de autenticação | Usuario (1:1) |
 | **OperacaoPendente** | Solicitação de criação de conta ou recuperação de senha | Usuario (N:1) |
 | **AvisoSegurancaEnvio** | Registro de avisos de segurança enviados para limitar a frequência | Usuario (N:1) |
+| **Usuario** | Identidade de uma pessoa na plataforma, com papéis institucionais | Possui papéis, credencial, configuração TOTP e registro de ativação; pode ser aluno, professor, coordenador ou administrador |
+| **UsuarioCredencial** | Credencial de acesso e controle de tentativas de autenticação | Usuario (1:0..1) |
+| **UsuarioTotp** | Configuração do autenticador TOTP, segredo criptografado, último passo e datas de configuração e ativação | Usuario (1:0..1); FK para UsuarioCredencial no banco |
+| **RegistroPendente** | Solicitação de ativação de acesso e verificação de e-mail | Usuario (1:1 no modelo inicial) |
 | **Curso** | Formação acadêmica oferecida pela instituição | Usuario responsável (N:1), GradeCurso, Matricula e CursoPermissao (1:N) |
 | **Disciplina** | Componente curricular reutilizável | Usuario responsável (N:1), GradeCurso e Turma (1:N) |
 | **GradeCurso** | Composição curricular, fase e carga horária da disciplina no curso | Curso e Disciplina (N:1) |
 | **CursoPermissao** | Permissão delegada a um coordenador para operar sobre um curso | Curso, Usuario destinatário e Usuario concedente (N:1) |
-| **Turma** | Oferta de uma disciplina em determinado período letivo | Disciplina, Usuario responsável e professor opcional (N:1), Enturmacao (1:N), Planejamento (1:0..1) |
+| **Turma** | Oferta de uma disciplina em determinado período letivo | Disciplina, Usuario responsável e professor opcional (N:1), Enturmacao (1:N), Planejamento (1:0..1), GradeHorarioTurma (1:N) |
 | **Matricula** | Vínculo acadêmico entre aluno e curso | Usuario aluno e Curso (N:1), Enturmacao (1:N) |
 | **Enturmacao** | Vínculo entre uma matrícula e uma turma, com situação acadêmica própria | Matricula e Turma (N:1) |
+| **GradeHorarioTurma** | Intervalo semanal de aulas, com dia da semana e horários de início e fim | Turma (N:1) |
 | **Planejamento** | Objetivos, metodologia, conteúdo programático e critérios de avaliação | Turma (1:1) |
 
 ```mermaid
 erDiagram
     USUARIO ||--o| USUARIO_CREDENCIAL : possui
+    USUARIO_CREDENCIAL ||--o| USUARIO_TOTP : protege
     USUARIO ||--o| REGISTRO_PENDENTE : solicita
     USUARIO ||--o{ CURSO : responsavel
     USUARIO ||--o{ DISCIPLINA : responsavel
@@ -165,23 +184,24 @@ erDiagram
     MATRICULA ||--o{ ENTURMACAO : origina
     TURMA ||--o{ ENTURMACAO : recebe
     TURMA ||--o| PLANEJAMENTO : possui
+    TURMA ||--o{ GRADE_HORARIO_TURMA : possui
 ```
 
 A matrícula é realizada no curso, enquanto a enturmação vincula uma matrícula existente a uma turma. Uma turma é uma oferta de disciplina, podendo atender alunos de diferentes cursos. O professor é vinculado separadamente após a criação da turma.
 
 Os cursos possuem os estados `EM_PLANEJAMENTO` e `PUBLICADO`. O estado da turma é calculado pelas suas datas: `AGENDADA`, `PLANEJAMENTO`, `EM_ANDAMENTO`, `FINALIZACAO` e `ENCERRADA`. A enturmação possui os estados `ENTURMADO`, `CURSANDO`, `APROVADO`, `REPROVADO`, `AFASTADO` e `CANCELADO`.
 
-Atributos, tipos e detalhes adicionais devem ser mantidos em [docs/modelo-de-dominio.md](docs/modelo-de-dominio.md), que também precisa acompanhar a nova modelagem.
+Atributos, tipos e detalhes adicionais devem ser mantidos em [modelo-de-dominio.md](api-curso-online/docs/modelo-de-dominio.md), que também precisa acompanhar a nova modelagem.
 
 ## Rotas
 
 ### As que já funcionam
 
-A relação abaixo corresponde às operações expostas no OpenAPI fornecido. A presença no contrato não comprova, isoladamente, a execução bem-sucedida de cada rota.
+A relação abaixo reúne as operações do contrato acadêmico fornecido e as rotas de horários e autenticação em dois fatores conferidas nos controllers da branch `main`. A presença no contrato não comprova, isoladamente, a execução bem-sucedida de cada rota.
 
-As listagens paginadas utilizam `page`, `size` e `sort`, com página inicial 0 e tamanho padrão 10. A ordenação é opcional. As respostas paginadas utilizam `PageResponse`, com `content`, `page`, `size`, `totalElements` e `totalPages`. As listagens de grade curricular e permissões retornam listas simples.
+As listagens paginadas utilizam `page`, `size` e `sort`, com página inicial 0 e tamanho padrão 10. A ordenação é opcional. As respostas paginadas utilizam `PageResponse`, com `content`, `page`, `size`, `totalElements` e `totalPages`. As listagens de grade curricular, permissões e horários retornam listas simples.
 
-As rotas de autenticação são públicas. As demais exigem JWT Bearer e as permissões aplicáveis.
+As rotas de registro, verificação de e-mail e login (incluindo `/auth/login/2fa`) são públicas. As rotas de gerenciamento de 2FA e as demais rotas protegidas exigem JWT Bearer com escopo `acesso` e as permissões aplicáveis.
 
 **Autenticação**
 
@@ -190,7 +210,12 @@ As rotas de autenticação são públicas. As demais exigem JWT Bearer e as perm
 | `POST` | `/auth/verify-email` | Verificar e-mail | — | `200` | `400`, `429` |
 | `POST` | `/auth/resend-verification` | Reenviar código de verificação | — | `202` | `400`, `429` |
 | `POST` | `/auth/register` | Requisitar criação de conta | — | `202` | `400`, `429` |
-| `POST` | `/auth/login` | Autenticar usuário | — | `200` | `400`, `401`, `429` |
+| `POST` | `/auth/login` | Validar senha e emitir acesso ou desafio | — | `200`, `202` | `400`, `401`, `429` |
+| `POST` | `/auth/login/2fa` | Confirmar desafio e código TOTP | — | `200` | `400`, `401`, `429` |
+| `GET` | `/auth/2fa/status` | Consultar estado do segundo fator | — | `200` | `401`, `403` |
+| `POST` | `/auth/2fa/configurar` | Gerar segredo e QR Code mediante senha | — | `200` | `400`, `401`, `403`, `429` |
+| `POST` | `/auth/2fa/ativar` | Validar código e ativar TOTP | — | `200` | `400`, `401`, `403`, `429` |
+| `POST` | `/auth/2fa/desativar` | Desativar TOTP mediante senha e código | — | `204` | `400`, `401`, `403`, `429` |
 
 **Usuários**
 
@@ -208,12 +233,12 @@ As rotas de autenticação são públicas. As demais exigem JWT Bearer e as perm
 | Verbo | Caminho | O que faz | Regra | Sucesso | Erros |
 |---|---|---|---|---|---|
 | `GET` | `/cursos` | Listar cursos | — | `200` | `401`, `403` |
-| `POST` | `/cursos` | Cadastrar curso | RN-07 (a confirmar) | `201` | `400`, `401`, `403` |
+| `POST` | `/cursos` | Cadastrar curso com unidade de duração | RN-07 | `201` | `400`, `401`, `403` |
 | `POST` | `/cursos/{id}/publicar` | Publicar curso | RN-02 | `200` | `400`, `401`, `403`, `404` |
 | `POST` | `/cursos/{id}/despublicar` | Despublicar curso | — | `200` | `401`, `403`, `404` |
 | `GET` | `/cursos/{id}` | Consultar detalhes do curso | — | `200` | `401`, `403`, `404` |
-| `DELETE` | `/cursos/{id}` | Remover curso | — | `204` | `401`, `403`, `404`, `409` |
-| `PATCH` | `/cursos/{id}` | Atualizar curso | RN-07 (a confirmar) | `200` | `400`, `401`, `403`, `404` |
+| `DELETE` | `/cursos/{id}` | Remover curso sem itens de grade, matrículas ou turmas vinculadas | — | `204` | `400`, `401`, `403`, `404` |
+| `PATCH` | `/cursos/{id}` | Atualizar curso e validar a duração em horas | RN-07 | `200` | `400`, `401`, `403`, `404` |
 
 **Cursos — Permissões**
 
@@ -237,8 +262,9 @@ As rotas de autenticação são públicas. As demais exigem JWT Bearer e as perm
 | Verbo | Caminho | O que faz | Regra | Sucesso | Erros |
 |---|---|---|---|---|---|
 | `GET` | `/cursos/{idCurso}/grades` | Consultar grade curricular | — | `200` | `401`, `403`, `404` |
+| `GET` | `/cursos/{idCurso}/grades/{idGrade}` | Consultar item da grade | — | `200` | `401`, `403`, `404` |
 | `POST` | `/cursos/{idCurso}/grades` | Adicionar disciplina à grade | RN-01 | `201` | `400`, `401`, `403`, `404` |
-| `DELETE` | `/cursos/{idCurso}/grades/{idGrade}` | Remover disciplina da grade | — | `204` | `401`, `403`, `404`, `409` |
+| `DELETE` | `/cursos/{idCurso}/grades/{idGrade}` | Remover disciplina da grade sem turma vinculada | — | `204` | `400`, `401`, `403`, `404` |
 | `PATCH` | `/cursos/{idCurso}/grades/{idGrade}` | Atualizar item da grade curricular | RN-01 | `200` | `400`, `401`, `403`, `404` |
 
 **Cursos — Matrículas**
@@ -248,7 +274,7 @@ As rotas de autenticação são públicas. As demais exigem JWT Bearer e as perm
 | `GET` | `/cursos/{idCurso}/matriculas` | Listar matrículas do curso | — | `200` | `401`, `403`, `404` |
 | `POST` | `/cursos/{idCurso}/matriculas` | Matricular aluno no curso | — | `201` | `400`, `401`, `403`, `404` |
 | `GET` | `/cursos/{idCurso}/matriculas/{idMatricula}` | Consultar matrícula | — | `200` | `401`, `403`, `404` |
-| `DELETE` | `/cursos/{idCurso}/matriculas/{idMatricula}` | Remover matrícula | — | `204` | `401`, `403`, `404` |
+| `DELETE` | `/cursos/{idCurso}/matriculas/{idMatricula}` | Remover matrícula sem enturmações | — | `204` | `400`, `401`, `403`, `404` |
 | `PATCH` | `/cursos/{idCurso}/matriculas/{idMatricula}` | Atualizar matrícula | — | `200` | `400`, `401`, `403`, `404` |
 
 **Turmas**
@@ -257,25 +283,27 @@ As rotas de autenticação são públicas. As demais exigem JWT Bearer e as perm
 |---|---|---|---|---|---|
 | `PUT` | `/turmas/{id}/professor` | Vincular professor à turma | — | `200` | `400`, `401`, `403`, `404` |
 | `DELETE` | `/turmas/{id}/professor` | Desvincular professor da turma | — | `204` | `401`, `403`, `404` |
-| `GET` | `/turmas` | Listar turmas | — | `200` | `401`, `403` |
+| `GET` | `/turmas` | Listar turmas conforme papel e vínculo | — | `200` | `401`, `403` |
 | `POST` | `/turmas` | Cadastrar turma | — | `201` | `400`, `401`, `403`, `404` |
-| `GET` | `/turmas/{id}` | Consultar turma | — | `200` | `401`, `403`, `404` |
-| `DELETE` | `/turmas/{id}` | Remover turma | — | `204` | `401`, `403`, `404` |
+| `GET` | `/turmas/{id}` | Consultar turma conforme papel e vínculo | — | `200` | `401`, `403`, `404` |
+| `DELETE` | `/turmas/{id}` | Remover turma sem enturmações ou planejamento | — | `204` | `400`, `401`, `403`, `404` |
 | `PATCH` | `/turmas/{id}` | Atualizar turma | — | `200` | `400`, `401`, `403`, `404` |
 
 **Turmas — Enturmações**
 
 | Verbo | Caminho | O que faz | Regra | Sucesso | Erros |
 |---|---|---|---|---|---|
-| `GET` | `/turmas/{idTurma}/alunos` | Listar alunos da turma | — | `200` | `401`, `403`, `404` |
-| `POST` | `/turmas/{idTurma}/alunos` | Enturmar aluno | RN-03 | `201` | `400`, `401`, `403`, `404` |
+| `GET` | `/turmas/{idTurma}/alunos` | Listar dados dos alunos para gestor ou professor vinculado | — | `200` | `401`, `403`, `404` |
+| `GET` | `/turmas/{idTurma}/alunos/colegas` | Aluno consulta somente os nomes dos colegas da própria turma | — | `200` | `401`, `403`, `404` |
+| `POST` | `/turmas/{idTurma}/alunos` | Enturmar aluno cuja grade contém a disciplina | RN-03, RN-08 | `201` | `400`, `401`, `403`, `404` |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/retornar` | Registrar retorno do aluno | RN-04 | `200` | `400`, `401`, `403`, `404` |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/reprovar` | Reprovar aluno | RN-04 | `200` | `400`, `401`, `403`, `404` |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/iniciar` | Iniciar disciplina | RN-04 | `200` | `400`, `401`, `403`, `404` |
+| `POST` | `/turmas/{idTurma}/alunos/iniciar` | Iniciar IDs informados ou todos os alunos elegíveis | RN-04 | `200` | `400`, `401`, `403`, `404` |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/cancelar` | Cancelar enturmação | RN-04 | `200` | `400`, `401`, `403`, `404` |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/aprovar` | Aprovar aluno | RN-04 | `200` | `400`, `401`, `403`, `404` |
 | `POST` | `/turmas/{idTurma}/alunos/{idEnturmacao}/afastar` | Afastar aluno | RN-04 | `200` | `400`, `401`, `403`, `404` |
-| `GET` | `/turmas/{idTurma}/alunos/{idEnturmacao}` | Consultar aluno enturmado | — | `200` | `401`, `403`, `404` |
+| `GET` | `/turmas/{idTurma}/alunos/{idEnturmacao}` | Consultar a enturmação (aluno só consulta a própria) | — | `200` | `401`, `403`, `404` |
 | `DELETE` | `/turmas/{idTurma}/alunos/{idEnturmacao}` | Excluir enturmação | RN-05 | `204` | `400`, `401`, `403`, `404` |
 
 **Turmas — Planejamento Acadêmico**
@@ -284,21 +312,32 @@ As rotas de autenticação são públicas. As demais exigem JWT Bearer e as perm
 |---|---|---|---|---|---|
 | `GET` | `/turmas/{idTurma}/planejamento` | Consultar planejamento acadêmico | — | `200` | `401`, `403`, `404` |
 | `POST` | `/turmas/{idTurma}/planejamento` | Cadastrar planejamento acadêmico | RN-06 | `201` | `400`, `401`, `403`, `404` |
-| `DELETE` | `/turmas/{idTurma}/planejamento` | Excluir planejamento acadêmico | RN-06 | `204` | `400`, `401`, `403`, `404` |
 | `PATCH` | `/turmas/{idTurma}/planejamento` | Atualizar planejamento acadêmico | RN-06 | `200` | `400`, `401`, `403`, `404` |
 
-Exemplo de criação de curso (contrato atual, anterior à inclusão da unidade de duração):
+**Turmas — Grade de horários**
+
+As operações de horário são restritas ao papel `ADMIN` na implementação atual. Os intervalos são recorrentes por dia da semana, sem sobreposição na mesma turma. O conflito docente considera os períodos de aulas das turmas e a ocorrência do dia da semana na interseção das datas.
+
+| Verbo | Caminho | O que faz | Regra | Sucesso | Erros |
+|---|---|---|---|---|---|
+| `GET` | `/turmas/{idTurma}/horarios` | Listar horários da turma | — | `200` | `401`, `403`, `404` |
+| `GET` | `/turmas/{idTurma}/horarios/{idHorario}` | Consultar horário | — | `200` | `401`, `403`, `404` |
+| `POST` | `/turmas/{idTurma}/horarios` | Cadastrar intervalo semanal | RN-09 a RN-12 | `201` | `400`, `401`, `403`, `404` |
+| `PATCH` | `/turmas/{idTurma}/horarios/{idHorario}` | Atualizar intervalo semanal | RN-09 a RN-12 | `200` | `400`, `401`, `403`, `404` |
+| `DELETE` | `/turmas/{idTurma}/horarios/{idHorario}` | Remover intervalo semanal | — | `204` | `401`, `403`, `404` |
+
+Exemplo de criação de curso (contrato atual):
 
 ```http
 POST /cursos
-Authorization: Bearer <token>
+Authorization: Bearer \<token>
 Content-Type: application/json
-
 {
   "nome": "Desenvolvimento Backend",
   "descricao": "Curso de desenvolvimento de APIs REST",
   "grau": "Técnico",
   "duracao": 12,
+  "unidadeDuracao": "MES",
   "cargaHoraria": 800
 }
 ```
@@ -312,13 +351,14 @@ Resposta ilustrativa, `201 Created`:
   "descricao": "Curso de desenvolvimento de APIs REST",
   "grau": "Técnico",
   "duracao": 12,
+  "unidadeDuracao": "MES",
   "cargaHoraria": 800,
   "status": "EM_PLANEJAMENTO",
   "dono": { "id": 2, "nome": "Coordenador" }
 }
 ```
 
-A unidade de duração será explicitada quando a RN-07 estiver integrada ao contrato.
+A unidade de duração faz parte do contrato e da persistência do curso.
 
 ### Erros
 
@@ -344,57 +384,167 @@ As exceções de negócio e de recurso não encontrado utilizam o formato `ErroD
 | 409 | Conflito cadastral, de unicidade ou vínculo impeditivo, quando tratado |
 | 429 | Limite de tentativas ou solicitações excedido, conforme operação de autenticação |
 
-O contrato OpenAPI ainda apresenta schemas de sucesso em algumas respostas de erro e não declara o `400` da publicação de curso (RN-02). Esses pontos devem ser sincronizados com o tratamento de exceções. A tabela de rotas reproduz os códigos documentados, acrescentando esse `400` esperado pela regra.
+O contrato OpenAPI deve permanecer sincronizado com o tratamento centralizado de exceções. Os códigos da tabela incluem erros esperados pelas regras de negócio, mesmo quando não declarados explicitamente nas anotações Swagger.
 
 O contrato completo está disponível em `/v3/api-docs` e deverá ser refletido em [docs/contrato-da-api.md](docs/contrato-da-api.md).
 
 ## Como executar
 
-Pré-requisitos: JDK 25, Docker com Docker Compose e Git.
+Pré-requisitos: JDK 25, Docker com Docker Compose, Git e OpenSSL (Linux/macOS). No Windows, os comandos PowerShell abaixo utilizam o gerador criptográfico do .NET, sem necessidade de OpenSSL.
+
+### Linux e macOS
 
 ```bash
 git clone https://github.com/LaurenceFluciano/cursos-online-api.git
 cd cursos-online-api/api-curso-online
-
-# Configure as variáveis de ambiente exigidas pela versão local.
-# Exemplos de variáveis de segurança (substitua pelos seus valores):
+# Configure as variáveis de ambiente.
 export ADMIN_EMAIL="admin@example.com"
 export JWT_SEGREDO="$(openssl rand -hex 32)"
-
+export TOTP_CHAVE="$(openssl rand -base64 32)"
+export SENDER_TYPE="console"
 docker compose up -d
 ./mvnw spring-boot:run
 ```
 
-No Windows, utilize `mvnw.cmd spring-boot:run` e configure as variáveis de ambiente conforme o terminal utilizado. Execute o Docker Compose no diretório onde estiver o arquivo de configuração. O PostgreSQL utiliza a porta 5437 no ambiente de desenvolvimento descrito. Configure também o serviço de e-mail e as demais variáveis exigidas pelo `application.properties` da versão atual. Não versione segredos reais.
+### Windows (PowerShell)
 
-O Flyway aplica as migrations na inicialização. O administrador inicial, quando criado pela migration de identidade, deve ativar seu acesso pelo fluxo de registro e verificação de e-mail.
+```powershell
+git clone https://github.com/LaurenceFluciano/cursos-online-api.git
+cd cursos-online-api/api-curso-online
+# Configure as variáveis de ambiente.
+$env:ADMIN_EMAIL = "admin@example.com"
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$jwt = New-Object byte[] 32
+$totp = New-Object byte[] 32
+$rng.GetBytes($jwt)
+$rng.GetBytes($totp)
+$rng.Dispose()
+$env:JWT_SEGREDO = [Convert]::ToBase64String($jwt)
+$env:TOTP_CHAVE = [Convert]::ToBase64String($totp)
+$env:SENDER_TYPE = "console"
+docker compose up -d
+.\mvnw.cmd spring-boot:run
+```
+
+**Importante:** gere as chaves criptográficas apenas na configuração inicial
+
+e preserve seus valores para as próximas execuções. A substituição da chave
+
+TOTP impede a validação dos autenticadores anteriormente cadastrados.
+
+A variável `JWT_SEGREDO` é opcional. Quando não informada, a aplicação
+
+gera e armazena automaticamente a chave em `secrets/jwt.key` em sistemas com suporte a permissões POSIX. No Windows, configure `JWT_SEGREDO` explicitamente, como no exemplo acima.
+
+No modo `console`, os códigos de verificação de e-mail são exibidos
+
+no terminal da aplicação.
+
+Execute os comandos no diretório `api-curso-online`. O PostgreSQL utiliza a porta externa 5437. As variáveis definidas nos exemplos valem para o terminal atual; armazene seus valores em local seguro e recarregue-os em novas sessões, sem gerar novas chaves. Não versione segredos reais nem o diretório `secrets/`. O modo `console` destina-se apenas ao desenvolvimento e à avaliação local.
+
+O Flyway aplica as migrations na inicialização. O administrador inicial é criado pela migration de identidade com o e-mail `ADMIN_EMAIL`. Para ativar seu acesso, execute `POST /auth/register` com esse mesmo e-mail, nome e senha; obtenha o código no console e execute `POST /auth/verify-email` com e-mail, senha e código. Depois, realize o login. Alterar `ADMIN_EMAIL` após a migration inicial não altera automaticamente o administrador existente.
 
 Com a API no ar:
 
 | Endereço | O que é |
 |---|---|
-| <http://localhost:8080/swagger-ui.html> | Swagger UI, documentação interativa com Try it out |
-| <http://localhost:8080/v3/api-docs> | Contrato OpenAPI em JSON |
+| \<http://localhost:8080/swagger-ui.html> | Swagger UI, documentação interativa com Try it out |
+| \<http://localhost:8080/v3/api-docs> | Contrato OpenAPI em JSON |
 
-Para autenticar no Swagger, execute `POST /auth/login`, copie o `accessToken` e utilize o botão **Authorize**, informando somente o token, sem acrescentar manualmente `Bearer`. No Postman, importe `http://localhost:8080/v3/api-docs` e configure a autenticação Bearer Token nas requisições protegidas.
+### Autenticação Padrão
+
+Para autenticar no Swagger, caso o segundo fator não esteja ativo, execute `POST /auth/login`, copie o `accessToken` e utilize o botão **Authorize**, informando somente o token, sem acrescentar manualmente `Bearer`. No Postman, importe `http://localhost:8080/v3/api-docs` e configure a autenticação Bearer Token nas requisições protegidas.
 
 Para parar: `Ctrl+C` na API e `docker compose stop` no banco. Para reinicializar completamente o banco de desenvolvimento, utilize `docker compose down -v` e suba novamente. **Esse comando apaga os dados armazenados nos volumes do Compose.**
+
+### Autenticação em dois fatores (2FA)
+
+A aplicação permite habilitar opcionalmente a autenticação em dois fatores
+
+utilizando TOTP, compatível com aplicativos como Google Authenticator,
+
+Microsoft Authenticator e 2FAS.
+
+#### Configuração e ativação
+
+1. Autentique-se normalmente e configure o token de acesso no Swagger.
+2. Execute `POST /auth/2fa/configurar`, informando sua senha atual.
+3. Adicione a conta ao aplicativo autenticador utilizando o QR Code
+
+   (`qrCodeSvg`) ou informando manualmente o campo `segredo` retornado pela API.
+
+4. Execute `POST /auth/2fa/ativar`, informando o código de seis dígitos
+
+   apresentado pelo aplicativo autenticador.
+
+Para configuração manual do autenticador, utilize o algoritmo SHA-1,
+
+seis dígitos e intervalo de 30 segundos.
+
+#### Login com 2FA ativo
+
+1. Execute `POST /auth/login`, informando o e-mail e a senha.
+2. A API retornará `202 Accepted`, indicando que existe um segundo fator
+
+   pendente (`segundoFatorPendente: true`).
+
+3. Copie o valor do campo `desafio`.
+4. Execute `POST /auth/login/2fa`, informando o desafio e o código atual
+
+   apresentado pelo aplicativo autenticador:
+
+```json
+{
+    "desafio": "TOKEN_DE_DESAFIO",
+    "codigo": "123456"
+}
+```
+
+5. Após a validação, a API retornará `200 OK` com o `accessToken`.
+6. Utilize o token de acesso no botão **Authorize** do Swagger ou na
+
+   autenticação Bearer Token do Postman.
+
+O desafio possui validade de cinco minutos e não permite acessar os
+
+endpoints protegidos da aplicação.
+
+#### Gerenciamento do segundo fator
+
+| Método | Endpoint | Finalidade |
+|---|---|---|
+| GET | `/auth/2fa/status` | Consultar o estado do segundo fator |
+| POST | `/auth/2fa/configurar` | Gerar o segredo e o QR Code |
+| POST | `/auth/2fa/ativar` | Confirmar e ativar o segundo fator |
+| POST | `/auth/2fa/desativar` | Desativar mediante senha e código TOTP |
+
+**Observações:**
+
+- Um código TOTP correspondente a um intervalo já utilizado não pode
+
+  ser reutilizado. Aguarde a geração do próximo código.
+
+- Mantenha o relógio do dispositivo autenticador sincronizado.
+- Não compartilhe o segredo TOTP, a URI de configuração ou o QR Code.
+- Preserve a variável `TOTP_CHAVE` entre as execuções da aplicação.
+
+  Sua substituição impede a validação dos autenticadores já cadastrados.
 
 ## Situação do projeto
 
 | Parte | Situação |
 |---|---|
-| Desenho | Modelo acadêmico e regras RN-01 a RN-07 definidos; evolução da autorização contextual em andamento. |
-| Estrutura | Camadas e recursos acadêmicos apresentados na implementação; contrato OpenAPI com 54 operações e 46 schemas. |
-| API e regras | RN-01 a RN-06 possuem implementações discutidas; RN-07 definida, aguardando confirmação da integração. A validação integral por compilação e testes de integração não foi comprovada nesta revisão. |
-| Segurança | JWT Bearer, papéis, delegação de permissões de curso e autorização contextual; políticas finais de gestão de turmas e matrículas ainda devem ser consolidadas. |
-| Documentação | README atualizado com base no OpenAPI fornecido; documentos complementares e anotações de erros precisam acompanhar a versão atual. |
+| Desenho | Modelo acadêmico e regras RN-01 a RN-12 documentados; leitura de turma considera papel, vínculo e período. |
+| Estrutura | Camadas acadêmicas e de identidade organizadas; 66 operações relacionadas na seção Rotas; migrations V006 a V008 incluem horários, unidade de duração e TOTP. |
+| API e regras | RN-07 a RN-12, início em lote, consultas por papel e bloqueios de exclusão incorporados à documentação. Grade de horários exercitada por script HTTP (47 verificações aprovadas, uma não executada). Não há suíte automatizada de testes Maven confirmada. A validação de conflitos em alterações de professor/datas e redução de vagas ainda deve ser revisada. |
+| Segurança | JWT Bearer, papéis, delegação de permissões, autorização contextual, verificação de e-mail, bloqueio de tentativas, TOTP validado com aplicativo autenticador e criptografia AES-GCM. Recuperação de senha em desenvolvimento; consumo único do desafio e revogação de sessões pendentes. WebAuthn e multi-tenancy não fazem parte da implementação atual. |
+| Documentação | README atualizado com base no contrato fornecido, nas configurações e nos controllers conferidos na branch `main`. Documentos complementares e anotações de erros devem acompanhar a versão atual. |
 
 ## Documentação
 
 | Documento | O que tem |
 |---|---|
-| [Modelo de domínio](docs/modelo-de-dominio.md) | Entidades, relacionamentos, diagrama das tabelas e migrations; revisar conforme o modelo atual. |
+| [Modelo de domínio](api-curso-online/docs/modelo-de-dominio.md) | Entidades, relacionamentos, diagrama das tabelas, migrations e detalhamento das alterações de código. |
 | [Contrato da API](docs/contrato-da-api.md) | Rotas, DTOs, exemplos de JSON e erros; sincronizar com o OpenAPI atual. |
 | [Autoavaliação](docs/autoavaliacao.md) | Critérios da revisão do código, marcados pelo grupo. |
 | [Swagger UI](http://localhost:8080/swagger-ui.html) | Documentação interativa da API em execução. |
